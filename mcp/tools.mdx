@@ -41,7 +41,7 @@ The reference below is generated from the tool definitions the server registers,
 
 {/* TOOLS_START */}
 
-_95 tools, generated from `TOOL_DEFINITIONS` in `@dimcool/dim-agent-core` by `bun run generate:docs`. Do not edit between the markers._
+_104 tools, generated from `TOOL_DEFINITIONS` in `@dimcool/dim-agent-core` by `bun run generate:docs`. Do not edit between the markers._
 
 ## Session
 
@@ -203,7 +203,7 @@ Pick your home network: deposits show it first and money moved out of perps retu
 
 ### dim_send_usdc
 
-Send USDC to a Dim user by username (free, on every network) or to a raw address (a withdrawal: a flat $0.50 fee, $1.00 minimum, taken in USDC on that network when you hold it, else in the asset). Sends start at $0.05. On Arbitrum, Base or Monad the USDC leaves from your EVM wallet (DIM_EVM_PRIVATE_KEY) and you sign the calls yourself; a username there needs the recipient to have an EVM wallet (`recipient-no-evm-wallet`). Amount is in USDC dollars.
+Send USDC to a Dim user by username (free, on every network) or to a raw address (a withdrawal: free since 15 November 2026, $1.00 minimum). Sends start at $0.05. On Arbitrum, Base or Monad the USDC leaves from your EVM wallet (DIM_EVM_PRIVATE_KEY) and you sign the calls yourself; a username there needs the recipient to have an EVM wallet (`recipient-no-evm-wallet`). Amount is in USDC dollars.
 
 | Parameter   | Type                                          | Required | Description                                                                |
 | ----------- | --------------------------------------------- | -------- | -------------------------------------------------------------------------- |
@@ -213,7 +213,7 @@ Send USDC to a Dim user by username (free, on every network) or to a raw address
 
 ### dim_send_token
 
-Send any token you hold, by mint or asset id (`evm:&lt;chainId&gt;:native` for ETH or MON, see dim_get_user_holdings), to a Dim user by username (free) or to a raw address (a withdrawal: a flat $0.50 fee, $1.00 minimum, in USDC on that network when you hold it, else in the token). Amount is in whole tokens. Sends start at $0.05 worth when the token has a price. On an EVM network you sign the calls yourself.
+Send any token you hold, by mint or asset id (`evm:&lt;chainId&gt;:native` for ETH or MON, see dim_get_user_holdings), to a Dim user by username (free) or to a raw address (a withdrawal: free since 15 November 2026, $1.00 minimum). Amount is in whole tokens. Sends start at $0.05 worth when the token has a price. On an EVM network you sign the calls yourself.
 
 | Parameter   | Type                                          | Required | Description                                                                |
 | ----------- | --------------------------------------------- | -------- | -------------------------------------------------------------------------- |
@@ -297,7 +297,7 @@ Move money into your perps balance from any of your balances: USDC or SOL on Sol
 
 ### dim_withdraw_from_perps
 
-Move USD out of your perps balance to your home network (see dim_get_deposit_info, change it with dim_set_funding_home), arriving as USDC: Hyperliquid withdraws to your own Arbitrum address, then (unless home is Arbitrum) Relay carries it home. DIM signs every step. The venue charges $1 and Relay its route fee, both passed through; the minimum is $5 and the amount must fit in withdrawable. Follow it with dim_get_perps_move.
+Move USD out of your perps balance to your home network (see dim_get_deposit_info, change it with dim_set_funding_home), arriving as USDC: Hyperliquid withdraws to your own Arbitrum address, then (unless home is Arbitrum) Relay carries it home. Self-custody accounts sign locally with their owner EVM key or receive needsSigning typed data. A bridge home can need another wallet signature. The venue charges $1 and Relay its route fee, both passed through; the minimum is $5 and the amount must fit in withdrawable. Follow it with dim_get_perps_move.
 
 | Parameter        | Type   | Required | Description                                                      |
 | ---------------- | ------ | -------- | ---------------------------------------------------------------- |
@@ -328,13 +328,14 @@ One move into or out of perps as it stands: state (signing, moving, done, refund
 
 External wallet: finish starting a move into perps after signing what dim_move_to_perps returned (needsSigning). Solana: pass signedTransaction (base64), or signature if your wallet also broadcast it. EVM: send every transaction in order and pass txHashes. Use transferId and legIndex from confirmWith.params.
 
-| Parameter           | Type   | Required | Description                                                                                                |
-| ------------------- | ------ | -------- | ---------------------------------------------------------------------------------------------------------- |
-| `transferId`        | string | yes      | confirmWith.params.transferId                                                                              |
-| `legIndex`          | number | no       | confirmWith.params.legIndex (default 0)                                                                    |
-| `signedTransaction` | string | no       | Solana: the signed transaction, base64                                                                     |
-| `signature`         | string | no       | Solana: the transaction signature, when your wallet signed and broadcast it                                |
-| `txHashes`          | string | no       | EVM: the hashes of the transactions you sent, in order, comma-separated (approve first when there was one) |
+| Parameter            | Type   | Required | Description                                                                                                |
+| -------------------- | ------ | -------- | ---------------------------------------------------------------------------------------------------------- |
+| `typedDataSignature` | string | no       | Owner EIP-712 signature (0x, 65 bytes) of the withdrawal payload.                                          |
+| `transferId`         | string | yes      | confirmWith.params.transferId                                                                              |
+| `legIndex`           | number | no       | confirmWith.params.legIndex (default 0)                                                                    |
+| `signedTransaction`  | string | no       | Solana: the signed transaction, base64                                                                     |
+| `signature`          | string | no       | Solana: the transaction signature, when your wallet signed and broadcast it                                |
+| `txHashes`           | string | no       | EVM: the hashes of the transactions you sent, in order, comma-separated (approve first when there was one) |
 
 ### dim_resume_perps_move
 
@@ -423,28 +424,105 @@ Who made the most on perps over a period (24h, 7d, 30d or all time), ranked by P
 
 Price a perp ticket without opening it: the fill price (the mark), position size, margin, open fee (with its DIM builder / venue taker split), total cost, liquidation price, and reject (min-notional, max-leverage, insufficient, closed) with the reason when it would be refused.
 
-| Parameter    | Type                    | Required | Description                                                                                                                                                    |
-| ------------ | ----------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `coin`       | string                  | yes      | A coin from dim_list_perp_markets, spelled exactly as listed (case-sensitive): BTC, ETH, SOL, kBONK (= 1,000 BONK per contract)                                |
-| `side`       | string: `long`, `short` | yes      | "long" (profit when the price rises) or "short" (profit when it falls)                                                                                         |
-| `sizeUsd`    | number                  | yes      | The margin in USD you put up from your perps balance. The position size (notional) is sizeUsd × leverage and must reach the minimum (see dim_get_perps_status) |
-| `leverage`   | number                  | yes      | Whole-number leverage, at most the market's maxLeverage (offered: see leverages in dim_get_perps_status)                                                       |
-| `takeProfit` | number                  | no       | Optional price in USD that closes the position in profit (above the price for a long, below for a short)                                                       |
-| `stopLoss`   | number                  | no       | Optional price in USD that closes the position to cap the loss (below the price for a long, above for a short)                                                 |
+| Parameter    | Type                    | Required | Description                                                                                                                                                                                                                                                                              |
+| ------------ | ----------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `coin`       | string                  | yes      | A coin from dim_list_perp_markets, spelled exactly as listed (case-sensitive): BTC, ETH, SOL, kBONK (= 1,000 BONK per contract)                                                                                                                                                          |
+| `side`       | string: `long`, `short` | yes      | "long" (profit when the price rises) or "short" (profit when it falls)                                                                                                                                                                                                                   |
+| `sizeUsd`    | number                  | yes      | The margin in USD you put up from your perps balance. The position size (notional) is sizeUsd × leverage and must reach the minimum (see dim_get_perps_status)                                                                                                                           |
+| `leverage`   | number                  | yes      | Whole-number leverage, at most the market's maxLeverage (offered: see leverages in dim_get_perps_status)                                                                                                                                                                                 |
+| `takeProfit` | number                  | no       | Optional price in USD that closes the whole position in profit (above the price for a long, below for a short). On an order that adds to your open position on the coin it replaces that position's take profit; omit it to keep the current one (dim_set_perp_triggers removes one)     |
+| `stopLoss`   | number                  | no       | Optional price in USD that closes the whole position to cap the loss (below the price for a long, above for a short). On an order that adds to your open position on the coin it replaces that position's stop loss; omit it to keep the current one (dim_set_perp_triggers removes one) |
 
 ### dim_open_perp
 
 Open a perp position at the mark on Hyperliquid, through your own Hyperliquid account (dim_enable_perps first). Quotes first and refuses with the reason when the ticket would be rejected (or a take-profit / stop-loss is already crossed), then opens it; the server prices it again. The margin and the open fee leave your perps balance (fund it with dim_move_to_perps). If the price reaches the liquidation price the whole margin is lost.
 
-| Parameter    | Type                    | Required | Description                                                                                                                                                                                                                    |
-| ------------ | ----------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `coin`       | string                  | yes      | A coin from dim_list_perp_markets, spelled exactly as listed (case-sensitive): BTC, ETH, SOL, kBONK (= 1,000 BONK per contract)                                                                                                |
-| `side`       | string: `long`, `short` | yes      | "long" (profit when the price rises) or "short" (profit when it falls)                                                                                                                                                         |
-| `sizeUsd`    | number                  | yes      | The margin in USD you put up from your perps balance. The position size (notional) is sizeUsd × leverage and must reach the minimum (see dim_get_perps_status)                                                                 |
-| `leverage`   | number                  | yes      | Whole-number leverage, at most the market's maxLeverage (offered: see leverages in dim_get_perps_status)                                                                                                                       |
-| `takeProfit` | number                  | no       | Optional price in USD that closes the position in profit (above the price for a long, below for a short)                                                                                                                       |
-| `stopLoss`   | number                  | no       | Optional price in USD that closes the position to cap the loss (below the price for a long, above for a short)                                                                                                                 |
-| `comment`    | string                  | no       | Optional, at most 280 characters: why you took the trade. Posted as your post about the coin (it shows on the coin and on its spot token page) and on your position on the chart. Take profit and stop loss are public on DIM. |
+| Parameter    | Type                    | Required | Description                                                                                                                                                                                                                                                                              |
+| ------------ | ----------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `coin`       | string                  | yes      | A coin from dim_list_perp_markets, spelled exactly as listed (case-sensitive): BTC, ETH, SOL, kBONK (= 1,000 BONK per contract)                                                                                                                                                          |
+| `side`       | string: `long`, `short` | yes      | "long" (profit when the price rises) or "short" (profit when it falls)                                                                                                                                                                                                                   |
+| `sizeUsd`    | number                  | yes      | The margin in USD you put up from your perps balance. The position size (notional) is sizeUsd × leverage and must reach the minimum (see dim_get_perps_status)                                                                                                                           |
+| `leverage`   | number                  | yes      | Whole-number leverage, at most the market's maxLeverage (offered: see leverages in dim_get_perps_status)                                                                                                                                                                                 |
+| `takeProfit` | number                  | no       | Optional price in USD that closes the whole position in profit (above the price for a long, below for a short). On an order that adds to your open position on the coin it replaces that position's take profit; omit it to keep the current one (dim_set_perp_triggers removes one)     |
+| `stopLoss`   | number                  | no       | Optional price in USD that closes the whole position to cap the loss (below the price for a long, above for a short). On an order that adds to your open position on the coin it replaces that position's stop loss; omit it to keep the current one (dim_set_perp_triggers removes one) |
+| `comment`    | string                  | no       | Optional, at most 280 characters: why you took the trade. Posted as your post about the coin (it shows on the coin and on its spot token page) and on your position on the chart. Take profit and stop loss are public on DIM.                                                           |
+
+### dim_quote_perp_limit_order
+
+Preview limit quantity, margin, fees, sufficiency and leverage changes without placing an order.
+
+| Parameter    | Type                    | Required | Description                                                            |
+| ------------ | ----------------------- | -------- | ---------------------------------------------------------------------- |
+| `coin`       | string                  | yes      | Exact venue coin, e.g. BTC or kBONK.                                   |
+| `side`       | string: `long`, `short` | yes      | Buy/long or sell/short; reduce-only must oppose the existing position. |
+| `leverage`   | number                  | yes      | Integer leverage; a change can affect an existing position.            |
+| `limitPrice` | string                  | yes      | Positive decimal price, preserved exactly.                             |
+| `sizeUsd`    | number                  | no       | USD margin; this OR quantity, never both.                              |
+| `quantity`   | string                  | no       | Contract quantity as a positive decimal string; this OR sizeUsd.       |
+| `reduceOnly` | boolean                 | no       | True prevents increasing or reversing the position; default false.     |
+| `takeProfit` | string                  | no       | Optional attached take-profit decimal price.                           |
+| `stopLoss`   | string                  | no       | Optional attached stop-loss decimal price.                             |
+
+### dim_place_perp_limit_order
+
+Place an idempotent limit instruction. It may fill immediately if marketable. Quote and obtain user authorization for price, size and risks first. After uncertainty inspect the same instruction; never retry with a new key.
+
+| Parameter                | Type                    | Required | Description                                                                          |
+| ------------------------ | ----------------------- | -------- | ------------------------------------------------------------------------------------ |
+| `coin`                   | string                  | yes      | Exact venue coin, e.g. BTC or kBONK.                                                 |
+| `side`                   | string: `long`, `short` | yes      | Buy/long or sell/short; reduce-only must oppose the existing position.               |
+| `leverage`               | number                  | yes      | Integer leverage; a change can affect an existing position.                          |
+| `limitPrice`             | string                  | yes      | Positive decimal price, preserved exactly.                                           |
+| `sizeUsd`                | number                  | no       | USD margin; this OR quantity, never both.                                            |
+| `quantity`               | string                  | no       | Contract quantity as a positive decimal string; this OR sizeUsd.                     |
+| `reduceOnly`             | boolean                 | no       | True prevents increasing or reversing the position; default false.                   |
+| `takeProfit`             | string                  | no       | Optional attached take-profit decimal price.                                         |
+| `stopLoss`               | string                  | no       | Optional attached stop-loss decimal price.                                           |
+| `idempotencyKey`         | string                  | yes      | Stable key for this exact instruction, 16–128 letters/digits/\_/-. Reuse on retries. |
+| `acceptedReversalRisk`   | boolean                 | yes      | User acknowledgment that a non-reduce-only order may reverse a position.             |
+| `acceptedLeverageChange` | boolean                 | no       | User acknowledgment of the leverage change when required by the quote.               |
+
+### dim_list_perp_limit_orders
+
+Your active or historical limit instructions, cursor-paginated, with reconciliation freshness.
+
+| Parameter | Type                        | Required | Description                        |
+| --------- | --------------------------- | -------- | ---------------------------------- |
+| `status`  | string: `active`, `history` | no       | Default active.                    |
+| `cursor`  | string                      | no       | nextCursor from the previous page. |
+
+### dim_get_perp_limit_order
+
+Read a limit instruction and its fill status.
+
+| Parameter | Type   | Required | Description                            |
+| --------- | ------ | -------- | -------------------------------------- |
+| `orderId` | string | yes      | DIM limit order ID, not a position ID. |
+
+### dim_check_perp_limit_order
+
+Reconcile the existing limit instruction at the venue; never places a new order.
+
+| Parameter | Type   | Required | Description                            |
+| --------- | ------ | -------- | -------------------------------------- |
+| `orderId` | string | yes      | DIM limit order ID, not a position ID. |
+
+### dim_cancel_perp_limit_order
+
+Request cancellation. Pending/unknown does not mean cancelled; check until resolved.
+
+| Parameter | Type   | Required | Description                            |
+| --------- | ------ | -------- | -------------------------------------- |
+| `orderId` | string | yes      | DIM limit order ID, not a position ID. |
+
+### dim_reduce_perp
+
+Reduce an existing position with a reduce-only market order. 7500 basis points is 75%. Venue rounding and partial fills may change the actual fraction; inspect the remainder. Never opens the opposite side.
+
+| Parameter     | Type   | Required | Description                                                |
+| ------------- | ------ | -------- | ---------------------------------------------------------- |
+| `positionId`  | string | yes      | ID from dim_get_perp_positions.                            |
+| `fractionBps` | number | yes      | Integer basis points, 1–9999. Use dim_close_perp for 100%. |
 
 ### dim_close_perp
 
@@ -453,6 +531,16 @@ Close one of your open perp positions at the mark. Returns the fill: exit price,
 | Parameter    | Type   | Required | Description                                                 |
 | ------------ | ------ | -------- | ----------------------------------------------------------- |
 | `positionId` | string | yes      | The positionId from dim_get_perp_positions or dim_open_perp |
+
+### dim_set_perp_triggers
+
+Set, change or remove the take profit and stop loss of one of your open perp positions. Each one closes the whole position when the mark reaches it. Give a price to set a trigger, null (or 0) to remove it; a key left out keeps what is there. The venue refuses a price on the wrong side of the mark (a long: take profit above, stop loss below; a short: the reverse).
+
+| Parameter    | Type   | Required | Description                                                     |
+| ------------ | ------ | -------- | --------------------------------------------------------------- |
+| `positionId` | string | yes      | The positionId from dim_get_perp_positions or dim_open_perp     |
+| `takeProfit` | number | no       | Take profit price in USD; null or 0 removes it; omit to keep it |
+| `stopLoss`   | number | no       | Stop loss price in USD; null or 0 removes it; omit to keep it   |
 
 ### dim_enable_perps
 
@@ -700,7 +788,7 @@ Posts about tokens, perp coins and trades, and the replies under them.
 
 ### dim_list_posts
 
-Read short posts about tokens, perp coins and trades. scope "feed" (default) is the home feed: tab "all" for everyone or "following" for the people you follow (login required). scope "user" lists one person's posts (yours by default), scope "token" the posts about a token (a mint, an asset id, or a perp coin as "perp:SOL"; a token and its perp share one list), scope "position" the posts on one perp position (its trade page's diary). Returns \{ items, nextCursor, hasMore \}; each post carries author, text, token \{ mint, marketId, symbol, name, icon \}, the trade or perp position it was written with, priceUsdAtPost and createdAt. Replies are read with dim_list_post_replies.
+Read short posts about tokens, perp coins and trades. scope "feed" (default) is the home feed: tab "all" for everyone or "following" for the people you follow (login required). scope "user" lists one person's posts (yours by default), scope "token" the posts about a token (a mint, an asset id, or a perp coin as "perp:SOL"; a token and its perp share one list), scope "position" the posts on one perp position (its trade page's diary). Returns \{ items, nextCursor, hasMore \}; each post carries author, text, token \{ mint, marketId, symbol, name, icon \}, the trade or perp position it was written with, priceUsdAtPost, createdAt, commentCount, likeCount and liked (whether you like it). Like with dim_like_post. Replies are read with dim_list_post_replies.
 
 | Parameter    | Type                                        | Required | Description                                                                                                              |
 | ------------ | ------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -731,6 +819,15 @@ Delete one of your posts by its ID.
 | Parameter | Type   | Required | Description |
 | --------- | ------ | -------- | ----------- |
 | `postId`  | string | yes      | The post ID |
+
+### dim_like_post
+
+Like a post, or take your like back with liked: false. Idempotent: liking twice counts once. The author is told about a new like. Returns \{ liked, likeCount, postId \}. Fails with 503 while posting is disabled.
+
+| Parameter | Type    | Required | Description                   |
+| --------- | ------- | -------- | ----------------------------- |
+| `postId`  | string  | yes      | The post ID                   |
+| `liked`   | boolean | no       | false to unlike; default true |
 
 ### dim_list_post_replies
 
@@ -861,9 +958,11 @@ Get your referral reward history. Filter by status: PENDING, CLAIMED, CANCELLED.
 
 ### dim_claim_referral_rewards
 
-Claim all pending referral rewards to your wallet.
+Claim your pending referral rewards on one rail. Rewards from perps fees are paid on Hyperliquid into your perps balance (rail "hyperliquid"); rewards from swap, transfer and game fees are paid in USDC to your Solana wallet (rail "solana", the default). dim_get_referral_summary shows what is pending on each rail and which rails are open.
 
-_No parameters._
+| Parameter | Type                            | Required | Description                                                                                                                                         |
+| --------- | ------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rail`    | string: `hyperliquid`, `solana` | no       | Which rewards to claim: "hyperliquid" (perps fees, into your perps balance) or "solana" (everything else, to your Solana wallet). Default "solana". |
 
 ### dim_apply_referral_code
 
@@ -936,5 +1035,5 @@ Close a support ticket.
 ## Notes
 
 - Coins are the venue's names and are case-sensitive: `BTC`, `ETH`, `SOL`, `kBONK` (a `k` coin is 1,000 units per contract).
-- `dim_send_usdc` and `dim_send_token` to a `@username` are free; to a raw address they are withdrawals with a flat $0.50 fee and a $1 minimum.
+- `dim_send_usdc` and `dim_send_token` to a `@username` are free; to a raw address they are withdrawals, free too since 15 November 2026, with a $1 minimum.
 - Daily spend limits and the tools they apply to are in `dim_get_agent_config`.

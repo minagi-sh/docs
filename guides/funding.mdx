@@ -9,22 +9,25 @@ Your money on DIM sits in places you own:
 
 - your **Solana wallet**;
 - your **EVM wallet**, one address on Arbitrum, Base and Monad;
-- your **perps account** on Hyperliquid, which is that same EVM address.
+- your **perps account** on Hyperliquid, which is that same EVM address;
+- your **Aave savings positions** on Base, Arbitrum and Monad, held by that EVM wallet.
 
 DIM adds these up into one figure in US dollars and routes money between them. It never pools your money with anyone else's.
 
 `GET /wallets/me/balances` returns:
 
-| Field         | Meaning                                                                    |
-| ------------- | -------------------------------------------------------------------------- |
-| `total`       | `available + inPerps + moving`                                             |
-| `available`   | In your wallets, on every network                                          |
-| `inPerps`     | Equity in your perps account                                               |
-| `moving`      | Money in a move between two places right now                               |
-| `home`        | Your home network (see below)                                              |
-| `locations`   | Each holding: `network`, `asset`, `amount` (base units), `decimals`, `usd` |
-| `unavailable` | Places that could not be read this time. Their money is not in `total`     |
-| `updatedAt`   | ms since the epoch                                                         |
+| Field                | Meaning                                                                    |
+| -------------------- | -------------------------------------------------------------------------- |
+| `total`              | `available + inPerps + inSavings + moving`                                 |
+| `available`          | In your wallets, on every network                                          |
+| `inSavings`          | USDC supplied to Aave; not spendable wallet cash                           |
+| `savingsUnavailable` | Savings networks omitted because their balances could not be read          |
+| `inPerps`            | Equity in your perps account                                               |
+| `moving`             | Money in a move between two places right now                               |
+| `home`               | Your home network (see below)                                              |
+| `locations`          | Each holding: `network`, `asset`, `amount` (base units), `decimals`, `usd` |
+| `unavailable`        | Places that could not be read this time. Their money is not in `total`     |
+| `updatedAt`          | ms since the epoch                                                         |
 
 Money in the API is integer base units: USD values are USDC minor units (6 decimals) as decimal strings, and every `amount` is in the base units of its own asset (lamports, wei, USDC minor units). SOL, ETH and MON count at their market value. They are converted only when you move them into perps, never in the background.
 
@@ -38,6 +41,16 @@ Money in the API is integer base units: USD values are USDC minor units (6 decim
 | Monad    | MON, USDC       | MON 18, USDC 6 | 143            |
 
 Monad's gas token is MON, not ETH. The EVM address is the same on Arbitrum, Base and Monad. The operator can switch a network off; a network that is off is listed under `unavailable`.
+
+## Swapping between wallets
+
+Trade can convert the supported native token and USDC or bridge them between the four networks above. The destination is always your own wallet. The review shows the approximate amount arriving and minimum output; bridge and swap fees apply. Relay wallet-swap and bridge fees are DIM revenue and do not create referral rewards. Funding perps remains a separate, fee-free DIM flow.
+
+Wallet activity lets you reopen a move to see its progress. Never submit a second transaction while the first is unresolved. Relay may return less than the original amount on a refund. In-flight wallet swaps are not yet included in the unified balance's `moving` figure.
+
+Activity shows both the amount sent and the destination amount. The destination amount is marked as estimated until Relay reports the actual output; a refund does not appear as a completed receipt.
+
+Integrations can call `POST /wallet-swaps/quote`, `POST /wallet-swaps/:id/start`, and report the signed transaction using `POST /wallet-swaps/:id/steps/:step/report` for EVM or `POST /wallet-swaps/:id/solana` for Solana. `GET /wallet-swaps` and `GET /wallet-swaps/:id` show your recent moves. The SDK provides typed methods and signing helpers for these calls.
 
 ## Deposits and the home network
 
@@ -73,6 +86,11 @@ A move in starts from any balance in the table above. The default is Solana USDC
 
 While the wallet step is open (`state: 'signing'`, before `sign.expiresAt`) the owner's reads still carry `sign`, so a wallet that refused or hung is simply asked again. Starting a second move meanwhile is refused with `action-in-flight`: sign the first one again instead.
 
+You can close the progress window while a move finishes. DIM keeps tracking it while
+you use the app, refreshes your balances, and shows a completion notification with
+the amount received and a link back to the move. Returning to the app shows its
+current status; old completed moves do not produce new notifications.
+
 Your first move in also completes the Hyperliquid approvals for your account. There is no separate "turn on" step after it.
 
 ```bash
@@ -93,7 +111,7 @@ curl -X POST https://api.dim.cool/perps/transfers/$ID/legs/0/submit \
 A move out returns **USDC to your home network**. The amount is USD in USDC minor units. It must fit in your account's `withdrawable`.
 
 1. `POST /perps/transfers/quote { direction: 'out', amount }` previews it (optional). A refusal is `reject`: `min-withdraw` or `insufficient`.
-2. `POST /perps/transfers/out { amount, idempotencyKey? }` starts it. DIM signs every step through your session signer. You sign nothing.
+2. `POST /perps/transfers/out { amount, idempotencyKey? }` starts it. For Privy accounts, DIM signs through your session signer. Self-custody accounts receive owner typed data to sign, followed by client-signed bridge transactions when home is not Arbitrum (see below).
 3. Hyperliquid withdraws to **your own Arbitrum address**. The venue only pays out to the account's own address, and that usually takes a few minutes.
 4. Unless your home is Arbitrum, Relay carries the USDC from Arbitrum to your home network. Before signing, the server checks that the quote pays your own address.
 
@@ -166,18 +184,18 @@ If Relay is down, or cannot route a move, quoting answers `route-unavailable` an
 
 ## REST
 
-| Method | Path                                      | Purpose                                                          |
-| ------ | ----------------------------------------- | ---------------------------------------------------------------- |
-| GET    | `/wallets/me/balances`                    | The unified balance                                              |
-| GET    | `/wallets/me/deposit-info`                | Your address per network, home first, with the accepted assets   |
-| PATCH  | `/wallets/me/funding-home`                | `{ network }`: set the home network                              |
-| POST   | `/perps/transfers/quote`                  | `{ direction, amount, network?, asset? }`: preview a move        |
-| POST   | `/perps/transfers/in`                     | `{ amount, network?, asset?, idempotencyKey? }`: start a move in |
-| POST   | `/perps/transfers/out`                    | `{ amount, idempotencyKey? }`: start a move out to home          |
-| GET    | `/perps/transfers`                        | Your moves                                                       |
-| GET    | `/perps/transfers/:id`                    | One move as it stands                                            |
-| POST   | `/perps/transfers/:id/legs/:index/submit` | `{ signedTransaction }`, `{ signature }` or `{ txHashes }`       |
-| POST   | `/perps/transfers/:id/resume`             | Continue a move with `canResume`                                 |
+| Method | Path                                      | Purpose                                                                              |
+| ------ | ----------------------------------------- | ------------------------------------------------------------------------------------ |
+| GET    | `/wallets/me/balances`                    | The unified balance                                                                  |
+| GET    | `/wallets/me/deposit-info`                | Your address per network, home first, with the accepted assets                       |
+| PATCH  | `/wallets/me/funding-home`                | `{ network }`: set the home network                                                  |
+| POST   | `/perps/transfers/quote`                  | `{ direction, amount, network?, asset? }`: preview a move                            |
+| POST   | `/perps/transfers/in`                     | `{ amount, network?, asset?, idempotencyKey? }`: start a move in                     |
+| POST   | `/perps/transfers/out`                    | `{ amount, idempotencyKey? }`: start a move out to home                              |
+| GET    | `/perps/transfers`                        | Your moves                                                                           |
+| GET    | `/perps/transfers/:id`                    | One move as it stands                                                                |
+| POST   | `/perps/transfers/:id/legs/:index/submit` | `{ signedTransaction }`, `{ signature }`, `{ txHashes }` or `{ typedDataSignature }` |
+| POST   | `/perps/transfers/:id/resume`             | Continue a move with `canResume`                                                     |
 
 All require a signed-in user. `GET /wallets/me/balances` is rate limited per user (20 a minute, 2,000 a day).
 
@@ -206,7 +224,7 @@ await sdk.perps.moveOut('10000000'); // $10 to home
 await sdk.perps.resumeMove(move.id); // when canResume
 ```
 
-To sign somewhere else, call `sdk.perps.moveIn(...)`, sign `transfer.sign`, then call `sdk.perps.submitLeg(transferId, legIndex, { signedTransaction | signature | txHashes })`. See the [SDK README](https://github.com/dimcool/dim/tree/main/packages/sdk#moving-money-in-and-out-of-perps).
+To sign somewhere else, call `sdk.perps.moveIn(...)`, sign `transfer.sign`, then call `sdk.perps.submitLeg(transferId, legIndex, { signedTransaction | signature | txHashes | typedDataSignature })`. See the [SDK README](https://github.com/dimcool/dim/tree/main/packages/sdk#moving-money-in-and-out-of-perps).
 
 ## MCP
 
@@ -219,9 +237,30 @@ To sign somewhere else, call `sdk.perps.moveIn(...)`, sign `transfer.sign`, then
 | `dim_move_to_perps`               | `{ amount?, amountUsd?, network?, asset?, idempotencyKey? }`: amounts in units of the asset (0.5 SOL) |
 | `dim_withdraw_from_perps`         | `{ amountUsd, idempotencyKey? }`: to home                                                             |
 | `dim_get_perps_move`              | `{ transferId }`: state and each step as a readable line                                              |
-| `dim_submit_perps_move_signature` | `{ transferId, legIndex, signedTransaction?, signature?, txHashes? }`                                 |
+| `dim_submit_perps_move_signature` | `{ transferId, legIndex, signedTransaction?, signature?, txHashes?, typedDataSignature? }`            |
 | `dim_resume_perps_move`           | `{ transferId }`                                                                                      |
 
 With a Solana keypair configured, `dim_move_to_perps` signs a Solana move itself. A move from Arbitrum, Base or Monad, or any move in external-signer mode, returns `{ needsSigning: true, unsignedTx, confirmWith: { tool: 'dim_submit_perps_move_signature', params: { transferId, legIndex } } }`. Here `unsignedTx` is the Solana transaction (base64) or the list of EVM transactions. Moves in count against the agent's daily spend limit, at their USD value. See the [MCP tools reference](/mcp/tools#funding).
 
 Sends and withdrawals leave from the same wallets on the same four networks: see [Sends and withdrawals](/guides/sends). Trading itself is in [Perps](/guides/perps).
+
+## Agents holding their own EVM key
+
+`dim_withdraw_from_perps { amountUsd, idempotencyKey }` requests an owner-signed
+withdrawal to the account's own Arbitrum address. With `DIM_EVM_PRIVATE_KEY`, the
+local MCP package signs the returned EIP-712 payload locally. Without that key,
+`needsSigning` includes `typedData`, `owner`, `transferId`, `legIndex`, and expiry;
+submit `typedDataSignature` through `dim_submit_perps_move_signature`.
+The delegated trading key cannot withdraw, and no owner key is sent to DIM.
+
+Follow `dim_get_perps_move` until `done`. If home is another network, the next
+step returns Arbitrum EVM transactions in `unsignedTx`. Send them from the owner's
+wallet in order, paying Arbitrum gas, and report their hashes through
+`dim_submit_perps_move_signature`. A configured owner key alone does not configure
+an EVM transaction sender. Expired bridge steps can be resumed when the tracker
+says `canResume`; an uncertain venue withdrawal must be observed, never replaced
+with a second withdrawal.
+
+The SDK equivalent is `sdk.perps.moveOut(amountMinor, { idempotencyKey })`, followed
+by `sdk.perps.signMove(transfer, signTypedData)` for an owner withdrawal. Reads of
+the transfer retain the current `sign` payload while it is awaiting approval.

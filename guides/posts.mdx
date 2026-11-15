@@ -55,6 +55,8 @@ A token and its perp read the **same list**: SOL's token page and the SOL perp s
   createdAt,
   mine,                      // written by the viewer
   commentCount,              // replies under it
+  likeCount,                 // people who like it, the viewer included
+  liked,                     // the viewer likes it (false signed out)
 }
 ```
 
@@ -85,7 +87,7 @@ Opening a perp with a `comment` (`POST /perps/orders`, `sdk.perps.open({ ..., co
 
 ## Replies
 
-Anyone signed in can reply under a post. There are no reactions; a reply is text, up to 280 characters, like a post.
+Anyone signed in can reply under a post. A reply is text, up to 280 characters, like a post; replies have no likes of their own.
 
 | Method | Path                                 | Notes                                                           |
 | ------ | ------------------------------------ | --------------------------------------------------------------- |
@@ -94,6 +96,17 @@ Anyone signed in can reply under a post. There are no reactions; a reply is text
 | DELETE | `/posts/:id/comments/:commentId`     | The reply's author or an admin                                  |
 
 A reply is `{ id, postId, author: { id, username?, avatar? }, text, createdAt, mine }`. Every post carries `commentCount`. Under a trade page, the replies to its diary entries are the thread under the trade. Refusals: `EMPTY_COMMENT`, `COMMENT_TOO_LONG`, `POSTS_DISABLED`, 404 for an unknown post or reply, 403 for deleting someone else's.
+
+## Likes
+
+Anyone signed in can like a post, once: liking again changes nothing, and so does taking back a like you never gave. Every post carries `likeCount` and `liked`. The author is notified of each new like (not of their own). Likes follow the `enable-posts` flag like writes.
+
+| Method | Path              | Notes                                                                     |
+| ------ | ----------------- | ------------------------------------------------------------------------- |
+| POST   | `/posts/:id/like` | Like it. Returns `{ liked: true, likeCount }`. 120 a minute in production |
+| DELETE | `/posts/:id/like` | Take the like back. Returns `{ liked: false, likeCount }`                 |
+
+Refusals: 401 signed out, 404 for an unknown post (or one by a banned author), 503 `POSTS_DISABLED`.
 
 ## Sharing a trade
 
@@ -129,9 +142,12 @@ await sdk.posts.remove(created.id); // { deleted: true }
 const replies = await sdk.posts.comments(post.id, { limit: 20 }); // { items, nextCursor? }
 const reply = await sdk.posts.comment(post.id, 'nice call');
 await sdk.posts.removeComment(post.id, reply.id);
+
+await sdk.posts.like(post.id); // { liked: true, likeCount }
+await sdk.posts.unlike(post.id); // { liked: false, likeCount }
 ```
 
-Types: `Post`, `PostPage`, `PostToken`, `PostTrade`, `PostPerpPosition`, `PostComment`, `PostCommentPage`, `PostFeedTab`, `PostRules`, `CreatePostInput`, `PostListParams`, `PostFeedParams`, `DeletePostResult`. React hooks (`usePostFeed`, `useUserPosts`, `useTokenPosts`, `usePositionPosts`, `usePostComments`, `useCreatePost`, `useDeletePost`) are in the [React SDK README](https://github.com/dimcool/dim/tree/main/packages/react-sdk).
+Types: `Post`, `PostPage`, `PostToken`, `PostTrade`, `PostPerpPosition`, `PostComment`, `PostCommentPage`, `PostFeedTab`, `PostRules`, `CreatePostInput`, `PostListParams`, `PostFeedParams`, `DeletePostResult`, `PostLikeResult`. React hooks (`usePostFeed`, `useUserPosts`, `useTokenPosts`, `usePositionPosts`, `usePostComments`, `usePostLike`, `useCreatePost`, `useDeletePost`) are in the [React SDK README](https://github.com/dimcool/dim/tree/main/packages/react-sdk).
 
 ## MCP
 
@@ -140,6 +156,7 @@ Types: `Post`, `PostPage`, `PostToken`, `PostTrade`, `PostPerpPosition`, `PostCo
 | `dim_list_posts`        | `scope: 'feed' \| 'user' \| 'token' \| 'position'` with `tab`, `userId`, `mint` (a mint, an asset id or `perp:<COIN>`) or `positionId` |
 | `dim_create_post`       | `{ text, tokenMint? \| perpCoin? \| tradeId? \| perpPositionId? }`: exactly one of the four                                            |
 | `dim_delete_post`       | `{ postId }`                                                                                                                           |
+| `dim_like_post`         | `{ postId, liked? }`: like a post, or take the like back with `liked: false`                                                           |
 | `dim_list_post_replies` | `{ postId, limit?, cursor? }`: oldest first                                                                                            |
 | `dim_reply_to_post`     | `{ postId, text }`                                                                                                                     |
 | `dim_delete_post_reply` | `{ postId, commentId }`                                                                                                                |

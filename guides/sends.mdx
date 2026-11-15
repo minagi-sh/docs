@@ -1,21 +1,21 @@
 ---
 title: 'Sends and withdrawals'
-description: 'Send any token you hold to a DIM user for free, or withdraw it to an address for a flat fee, from your Solana wallet or your EVM wallet on Arbitrum, Base and Monad. The prepare, sign and submit flow, the fee rule, wallet activity, and the SDK, MCP and REST surfaces.'
+description: 'Send any token you hold to a DIM user for free, or withdraw it to an address without a DIM fee, from your Solana wallet or your EVM wallet on Arbitrum, Base and Monad. The prepare, sign and submit flow, the fee rule, wallet activity, and the SDK, MCP and REST surfaces.'
 ---
 
 ## The rule
 
 A transfer leaves from any of your wallets, on any of the four networks, in any token you hold there. The API decides what kind of transfer it is from the recipient:
 
-| Recipient                                                         | Kind         | Fee                                                |
-| ----------------------------------------------------------------- | ------------ | -------------------------------------------------- |
-| A DIM username (`alice`, with or without `@`)                     | **send**     | Free, on every network. DIM pays the network       |
-| A raw address (base58 on Solana, `0x` on an EVM network)          | **withdraw** | A flat **$0.50** to DIM's treasury on that network |
-| A `.sol` name (Solana only, resolved to its owner at preparation) | **withdraw** | $0.50                                              |
+| Recipient                                                         | Kind         | Fee                                                   |
+| ----------------------------------------------------------------- | ------------ | ----------------------------------------------------- |
+| A DIM username (`alice`, with or without `@`)                     | **send**     | No DIM fee, on every network                          |
+| A raw address (base58 on Solana, `0x` on an EVM network)          | **withdraw** | **Free** since 15 November 2026 (a flat $0.50 before) |
+| A `.sol` name (Solana only, resolved to its owner at preparation) | **withdraw** | Free                                                  |
 
-Minimums: a send starts at **$0.05** of value (5 cents of USDC, 0.001 SOL, or $0.05 worth of another priced token); a withdrawal starts at **$1.00** so the fee is never most of it.
+Minimums: a send starts at **$0.05** of value (5 cents of USDC, 0.001 SOL, or $0.05 worth of another priced token); a withdrawal starts at **$1.00**.
 
-The withdrawal fee is taken in **USDC on the same network** when you hold at least $0.50 of it there, otherwise in **the asset you are withdrawing** ($0.50 worth at the current price). When neither can cover it the API refuses with `fee-unpayable`. A withdrawal's fee is recorded as a `FeeCollection` with source `TRANSFER` and funds [referral rewards](/guides/referrals) like any fee. A send records no fee.
+Withdrawals carry no DIM fee since 15 November 2026: a withdrawal is one transfer of the whole amount, and the answer's `fee`, `feeToken` and `feeUsdMinor` are `0` / `null`. (From 2 to 15 November 2026 a flat $0.50 was taken, in USDC on the network when held, else in the asset; `fee-unpayable` remains in the error list for clients that still map it.) Withdrawals still start at $1.00. A send records no fee either.
 
 Money in the API is integer base units: USDC minor units (6 decimals), lamports, wei, or the token's own decimals. `feeUsdMinor` is always the fee in USDC minor units (`500000` = $0.50), whatever asset it was taken in.
 
@@ -65,7 +65,7 @@ curl -X POST https://api.dim.cool/wallets/transfer/submit \
 The client sends the calls itself, from its own EVM wallet, and reports the hashes.
 
 1. **Prepare.** `POST /wallets/transfer/prepare { senderAddress: '0x…', recipient, amount, token: 'USDC' | 'NATIVE', network }` with a session. Instead of `transaction` the answer carries `evmTransactions`: the calls to send in order, `{ to, data, value, chainId }`. The transfer comes first, then the fee leg to DIM's treasury when there is one, so a failed fee never strands the transfer.
-2. **Send** each call from your EVM wallet, in order. On the web the Privy embedded wallet sends them with sponsored gas; an agent signs with its own EVM key.
+2. **Send** each call from your EVM wallet, in order. On the web the Privy embedded wallet sends them with sponsored gas; an agent signs with its own EVM key and pays gas in the network’s native asset (ETH on Base/Arbitrum, MON on Monad).
 3. **Submit.** `POST /wallets/transfer/evm/submit { prepareId, senderAddress, txHashes }` with the hashes in the same order (1 or 2). Everything else is read from the prepared record, never from the body. The answer is `{ signature, feeSignature, network, status: 'pending' }`, where `signature` is the transfer's hash.
 4. **Poll.** `GET /wallets/transfer/:signature` as on Solana.
 
@@ -75,26 +75,26 @@ A username send on an EVM network needs the recipient to have an EVM wallet; oth
 
 Refusals are `400` (or `404` for an unknown recipient) with a body `{ code, message }`; the SDK copies `code` onto the thrown error.
 
-| Code                      | Meaning                                                            |
-| ------------------------- | ------------------------------------------------------------------ |
-| `recipient-not-found`     | No DIM user with that username                                     |
-| `recipient-no-wallet`     | The user has no wallet to receive on                               |
-| `recipient-no-evm-wallet` | A username send on an EVM network to an account with no EVM wallet |
-| `recipient-invalid`       | Not a username, an address or a `.sol` name                        |
-| `self-transfer`           | Sending to yourself                                                |
-| `below-minimum`           | Under $0.05 (send) or $1.00 (withdrawal)                           |
-| `insufficient-balance`    | Not enough of the asset                                            |
-| `fee-unpayable`           | The $0.50 can be taken neither in USDC nor in the asset            |
-| `price-unavailable`       | The asset has no price, so its minimum or fee cannot be valued     |
-| `unsupported-asset`       | That asset is not sendable on that network                         |
-| `network-unavailable`     | The network is switched off                                        |
-| `withdrawals-unavailable` | No treasury on that network to receive the fee                     |
-| `prepare-expired`         | The `prepareId` is older than 10 minutes                           |
-| `hashes-mismatch`         | The EVM hashes posted do not match the calls handed out            |
+| Code                      | Meaning                                                                                        |
+| ------------------------- | ---------------------------------------------------------------------------------------------- |
+| `recipient-not-found`     | No DIM user with that username                                                                 |
+| `recipient-no-wallet`     | The user has no wallet to receive on                                                           |
+| `recipient-no-evm-wallet` | A username send on an EVM network to an account with no EVM wallet                             |
+| `recipient-invalid`       | Not a username, an address or a `.sol` name                                                    |
+| `self-transfer`           | Sending to yourself                                                                            |
+| `below-minimum`           | Under $0.05 (send) or $1.00 (withdrawal)                                                       |
+| `insufficient-balance`    | Not enough of the asset                                                                        |
+| `fee-unpayable`           | No longer answered (there is no withdrawal fee since 15 November 2026); kept for older clients |
+| `price-unavailable`       | The asset has no price, so its minimum or fee cannot be valued                                 |
+| `unsupported-asset`       | That asset is not sendable on that network                                                     |
+| `network-unavailable`     | The network is switched off                                                                    |
+| `withdrawals-unavailable` | No treasury on that network to receive the fee                                                 |
+| `prepare-expired`         | The `prepareId` is older than 10 minutes                                                       |
+| `hashes-mismatch`         | The EVM hashes posted do not match the calls handed out                                        |
 
 ## Wallet activity
 
-`GET /wallets/me/activity?limit=&cursor=&kinds=` lists your deposits, transfers, swaps and payouts newest first (`kinds` is a comma list of `DEPOSIT`, `REFUND`, `PAYOUT`, `TRANSFER`, `SWAP`). Each item carries `kind`, `status`, `direction` (`IN` | `OUT`), `amount`, `mint`, `network`, `explorerUrl`, a `counterparty`, and for a transfer `transferKind` (`send` | `withdraw`) and `feeUsdMinor`. `GET /wallets/users/:userId/activity` is the public view of someone else's.
+`GET /wallets/me/activity?limit=&cursor=&kinds=` lists your deposits, transfers, swaps and payouts newest first (`kinds` is a comma list of `DEPOSIT`, `REFUND`, `PAYOUT`, `TRANSFER`, `SWAP`). Each item carries `kind`, `status`, `direction` (`IN` | `OUT`), `amount`, `mint`, `network`, `explorerUrl`, a `counterparty` (for a send to or from a DIM user: their `id`, `username` and `avatar`), and for a transfer `transferKind` (`send` | `withdraw`) and `feeUsdMinor`. `GET /wallets/users/:userId/activity` is the public view of someone else's.
 
 Some items are **claimable**: money DIM owes you that was not paid automatically, for example pending referral rewards (`claimAction.type: 'referral_rewards_claim'`). `dim_get_wallet_activity` lists them under `claimableItems`; `dim_claim_funds { activityId }` claims one by running its `claimAction` (for referral rewards that is `POST /referrals/me/claim`), and `dim_claim_all_funds` runs every claimable item in turn and reports how many succeeded.
 

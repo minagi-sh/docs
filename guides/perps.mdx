@@ -17,7 +17,7 @@ Perps on DIM are traded on **Hyperliquid**, through the user's **own Hyperliquid
   moves. Production is always `hyperliquid`.
 </Note>
 
-Money in this API is **integer USDC minor units** (6 decimals) as decimal strings; prices and percentages are numbers; every time is ms since the epoch except `marks[].time` (unix seconds).
+Money in this API is **integer USDC minor units** (6 decimals) as decimal strings. Market-ticket prices and percentages are numbers; limit-order prices and quantities use decimal strings. Market timestamps are ms since the epoch except `marks[].time` (unix seconds); limit-order record timestamps use ISO 8601 strings.
 
 ## Availability and rules
 
@@ -29,7 +29,9 @@ Money in this API is **integer USDC minor units** (6 decimals) as decimal string
 | `region`         | The visitor's country (read from the edge headers `cf-ipcountry` / `x-vercel-ip-country`, never from the client) is blocked | `503 PERPS_REGION_BLOCKED` |
 | `venue`          | No listed market has a fresh mark (older than 5 s by default), or the venue cannot be read                                  | `503 PERPS_VENUE_DOWN`     |
 
-In production a visitor the edge could not place is refused too. The status itself never answers 503: it says why. Every other `/perps/*` route checks availability first, except the two that only finish a move already started (`/transfers/:id/legs/:index/submit` and `/transfers/:id/resume`).
+In production a visitor the edge could not place is refused too. The status itself never answers 503: it says why. Most `/perps/*` trading routes check availability first. Existing limit-order reads and cancellation, and the two routes that finish an existing transfer (`/transfers/:id/legs/:index/submit` and `/transfers/:id/resume`), remain available for recovery.
+
+A blocked region is **reduce-only**: `PERPS_REGION_BLOCKED` is answered by what puts you further in — `POST /perps/enable`, enrolling, `POST /perps/quote`, `POST /perps/orders`, a limit order, `POST /perps/transfers/in` and its quote. Every read (markets, activity, people, trades, the leaderboard, your account, positions, fills and transfers), `positions/:id/close`, `positions/:id/reduce`, `positions/:id/triggers` and `transfers/out` are served there, so a position opened elsewhere can always be closed and the balance withdrawn. The `flag` and `venue` reasons refuse everything.
 
 The status also carries:
 
@@ -39,7 +41,7 @@ The status also carries:
 
 | Rule                 | Default                                          | Field                 |
 | -------------------- | ------------------------------------------------ | --------------------- |
-| Leverages offered    | 2, 3, 5, 10, 20 (a market caps them at its own)  | `leverages`           |
+| Suggested leverages  | 2, 3, 5, 10, 20                                  | `leverages`           |
 | Max leverage         | Per market, from the venue                       | `market.maxLeverage`  |
 | Minimum size         | $10 of position size (notional)                  | `minNotional`         |
 | Venue taker fee      | 4.5 bps of the position size                     | `takerFeeBps`         |
@@ -62,6 +64,26 @@ curl https://api.dim.cool/perps/status
 #   "rules": { "leverages": [2,3,5,10,20], "minNotional": "10000000", "takerFeeBps": 4.5, "builderFeeBps": 5, ... },
 #   "funding": { "routed": true, "networks": ["solana","arbitrum","base","monad"] } }
 ```
+
+## Limit orders
+
+See the [Limit orders guide](/guides/limit-orders) for the full UI flow, attached TP/SL, status recovery, SDK examples and REST contract.
+
+On a Hyperliquid market, choose **Limit** to enter a limit price and either a total USD budget including opening fees or token quantity. For multi-token contracts such as kBONK, the displayed limit price is per contract (1,000 BONK), while token quantity is entered in BONK. A buy can fill at the limit or lower; a sell can fill at the limit or higher. The order stays open until it fills or you cancel it, and may fill partially or not at all. A limit that crosses the current market can fill immediately. Estimated margin and fees are not a guarantee of execution.
+
+For new entries and additions, USD **Amount** is your total budget, including estimated opening fees. **Max** uses the available balance and percentage buttons use fractions of it. The ticket calculates margin after reserving fees; Market also reserves for the selected slippage. Venue quantity increments may leave some of the budget unused. The quote shows margin and fees separately. Token mode continues to submit the exact requested quantity.
+
+Market and Limit share the amount, units, direction and leverage controls; switching modes preserves your selections. Choose leverage with the slider or +/- buttons. If changing it affects an open position, the ticket explains the effect before **Change leverage & place order**. The signed percentage beside a limit price shows its distance above or below the current market price, not a projected return. An opposite-side order is reduce-only. Use **Take profit / Stop loss → Add** to attach protection to a new entry. Order behavior is explained by the info button beside that control.
+
+Attached TP/SL covers the order’s fixed size and normally activates only once the entry fills completely. A partial fill is normally not yet protected by those attached orders. Canceling a partially filled entry also cancels its TP/SL; use the position’s TP/SL control to protect the remaining position. The exchange handles these brackets even when DIM is closed. Trigger execution is not guaranteed.
+
+Open orders appear below the market chart and in **Wallet → Perps**, alongside order history. Each row shows USD order value, leverage, limit price, estimated margin and fill progress. Its info button holds exact quantities and execution details. Cancel remains pending until the exchange confirms the outcome; fills can race cancellation. A resting order becomes a trade only when confirmed fills create or update a position. An **Unconfirmed** order has a **Check status** action that queries the exchange. Cancel becomes available when the exchange confirms the order is open. Do not submit a duplicate while its outcome is unknown.
+
+Limit-order fill notifications in Activity open the trade once its fill has been mirrored. Until then, they open your wallet's orders; Activity refreshes while visible.
+
+## Charts and order book
+
+The market and trade pages offer **Simple** (line) and **Pro** (candles) charts. Pro supports candle intervals from 1 minute to 1 day. The optional order-book button opens up to 20 bid and ask levels per side. These are read-only market data, not guaranteed execution prices. Chart and order-book streams use public venue data, including for signed-out visitors; stale or disconnected data is labeled. The headline mark, chart last-trade price and eventual order fill can differ. See [Prices](/guides/prices) for stream subscriptions and recovery.
 
 ## Markets
 
@@ -116,16 +138,18 @@ Money moves into perps from any of the user's balances (USDC or SOL on Solana, U
 
 ## Quote, open, close
 
-The ticket is the same body for a quote and an order. `amount` is the **margin**:
+The trade ticket can use USD margin or the underlying token quantity. The setting is saved on your account and can also be changed from the ticket. In token mode the number is the position quantity, not the margin; for a market such as `kBONK`, it is expressed in BONK, not thousands of BONK. The venue's size increment applies, and market orders can partially fill. The ticket shows the estimated margin and fees before placing the order.
+
+The API uses the same body for a quote and an order. Its `amount` is still the **margin**, excluding fees; the web converts its total USD input to this margin with `perpMarginFromBudget` before calling it:
 
 | Field         | Type                      | Meaning                                                           |
 | ------------- | ------------------------- | ----------------------------------------------------------------- |
 | `coin`        | string                    | The venue's coin, case-sensitive                                  |
 | `side`        | `long` \| `short`         |                                                                   |
 | `amount`      | string                    | Margin, USDC minor units                                          |
-| `leverage`    | integer                   | One of `rules.leverages`, at most `market.maxLeverage`            |
-| `takeProfit`  | number, optional          | Trigger price that closes the position in profit; public on DIM   |
-| `stopLoss`    | number, optional          | Trigger price that closes the position at a loss; public on DIM   |
+| `leverage`    | integer                   | From 1 to `market.maxLeverage`                                    |
+| `takeProfit`  | number \| null, optional  | Trigger price that closes the position in profit; public on DIM   |
+| `stopLoss`    | number \| null, optional  | Trigger price that closes the position at a loss; public on DIM   |
 | `slippageBps` | integer 0–5000, optional  | How far the order may fill from the mark (`defaultSlippageBps`)   |
 | `orderType`   | `market` (default)        | Market orders are what the app and the tools send                 |
 | `comment`     | string ≤ 280, orders only | Posted as the trader's post about the coin (see "Reading trades") |
@@ -133,14 +157,17 @@ The ticket is the same body for a quote and an order. `amount` is the **margin**
 - **Size** = margin × leverage. **Open fee** = size × (`takerFeeBps` + `builderFeeBps`), 9.5 bps at the defaults: a $20 margin at 5× is a $100 position and a $0.095 fee ($0.05 of it DIM's builder fee). Margin plus fee leave the perps balance; the fee is realized at once.
 - **Liquidation**: the venue liquidates when the margin left falls to the maintenance level. `liquidationPrice` on a quote or position is an estimate; on Hyperliquid the account is cross-margined, so it is computed on the whole account and a second order on a coin already open is quoted as the joined position.
 
+For a token-sized order, add `quantity` as a decimal string in displayed-token units, and set `amount` to the maximum margin in USDC minor units. The server validates the venue size increment and reprices at its current mark. It refuses `invalid-size` for an unsupported increment and `price-changed` when the current buffered mark exceeds the specified margin cap. The cap limits the quote at the mark with the specified slippage buffer; actual fills remain subject to the venue's execution and may be partial.
+
 `POST /perps/quote` prices the ticket and is **always a 200**: a ticket that would be refused comes back with `reject` set and the numbers that explain it.
 
-| `reject`       | Meaning                                                 |
-| -------------- | ------------------------------------------------------- |
-| `closed`       | The market has no fresh mark                            |
-| `max-leverage` | Above the market's `maxLeverage`                        |
-| `min-notional` | Size below `rules.minNotional`                          |
-| `insufficient` | Margin plus open fee above the account's `withdrawable` |
+| `reject`       | Meaning                                                  |
+| -------------- | -------------------------------------------------------- |
+| `closed`       | The market has no fresh mark                             |
+| `max-leverage` | Above the market's `maxLeverage`                         |
+| `min-notional` | Size below `rules.minNotional`                           |
+| `insufficient` | Margin plus open fee above available trading margin      |
+| `bad-trigger`  | A take profit or stop loss on the wrong side of the mark |
 
 ```typescript
 // PerpQuote
@@ -161,7 +188,7 @@ The ticket is the same body for a quote and an order. `amount` is the **margin**
 
 `POST /perps/orders` opens the position from the ticket's **inputs, never the quote**: the server prices it again at the mark, places an IOC order at mark ± slippage through the agent key, and answers the position. A rejected ticket is a `400` with the reject code.
 
-`POST /perps/positions/:id/close` closes the whole position at the mark and answers the fill. Take profit, stop loss and liquidation are the venue's own triggers; the resulting fill carries `reason` `take-profit`, `stop-loss` or `liquidated` (`closed` for a manual close). A close needs a fresh mark for the market (`503 PERPS_VENUE_DOWN` without one).
+`POST /perps/positions/:id/close` submits a market close for the whole position and answers the fill. The mark is a reference, not a guaranteed execution price. `POST /perps/positions/:id/reduce { fractionBps }` closes a fraction (1–9999 basis points; 2500 = 25%), subject to venue size increments and minimums. The web Close control offers partial closes, and the trade page lets you add to the current direction. Same-direction additions update the existing position's aggregate size, margin and entry price; they do not create a second independent position on the same coin. Take profit, stop loss and liquidation are the venue's own triggers; the resulting fill carries `reason` `take-profit`, `stop-loss` or `liquidated` (`closed` for a manual close). A close needs a fresh mark for the market (`503 PERPS_VENUE_DOWN` without one).
 
 ```typescript
 const rules = await sdk.perps.rules();
@@ -176,22 +203,60 @@ const ticket = {
 const quote = await sdk.perps.quote(ticket);
 if (!quote.reject) {
   const position = await sdk.perps.open({ ...ticket, comment: 'SOL to 200' });
-  const fill = await sdk.perps.close(position.id);
+  await sdk.perps.reduce(position.id, 2500); // Close 25% of the current position
+  const fill = await sdk.perps.close(position.id); // Close the remainder
 }
 ```
 
-Partial closes and limit orders are not offered yet.
+### Take profit and stop loss on an open position
+
+`PATCH /perps/positions/:id/triggers` sets, changes or removes the position's take profit and
+stop loss. A key left out keeps the current value, `null` removes it, a price sets it; the
+answer is the updated position.
+
+```typescript
+await sdk.perps.setTriggers(position.id, { takeProfit: 220, stopLoss: null });
+```
+
+Each trigger closes the **whole position** when the mark reaches it. The venue decides what is
+allowed: a take profit sits on the profit side of the mark and a stop loss on the loss side (a
+long: TP above, SL below; a short: the reverse), and a price at the mark is already reached. A
+refused price is a `400 { code: 'bad-trigger', message, field }` with the venue's words and the
+field it was about (`PerpError.field` in the SDK). Saving replaces whatever trigger orders rest
+on the position at the venue, including ones placed in Hyperliquid's own app. The change is
+pushed to the account's sockets as `perps:position:updated`.
+
+An order on the side of a position you already hold **adds to it** (one position per coin). If
+that order carries `takeProfit` or `stopLoss`, the pair **replaces** the position's, for the whole
+joined position: a field left out keeps the current price, `null` removes it, a number replaces
+it, and the old trigger orders are cancelled first. An add without either field leaves the
+position's pair as it is.
+
+In the app, take profit and stop loss are set in one sheet, opened from the ticket's TP / SL row
+before an order and from Close's side on an open position. Each can be typed as a price, as the
+dollars to win or lose, or as a percent of the margin; the sheet shows the price it stands for
+and what it makes or loses, and the price is what is sent. From the ticket the pair goes with the
+order when it is placed.
+
+Partial closes are supported. Partial take profits and trailing stops are not offered yet.
 
 ## Positions, fills, account
 
+`availableMargin` estimates free cross margin available for orders, including unrealized
+PnL. `withdrawable` is the amount that can leave the perps account. These can differ:
+a highly leveraged position can lock withdrawals while leaving room to add to the
+position. The trade ticket reserves fees and Hyperliquid validates each order against
+current margin, open-order reservations and risk limits. Lowering leverage may also
+require more margin for the position already open.
+
 Signed in, the account's own view:
 
-| Route                                   | Answer                                                                                                                                                                                                                                                |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /perps/account`                    | `{ balance, marginUsed, withdrawable, unrealized, realized, enabled }`                                                                                                                                                                                |
-| `GET /perps/positions?coin=`            | Open positions: `id, coin, icon?, side, leverage, notional, margin, entryPrice, markPrice, liquidationPrice, unrealized, unrealizedPct, takeProfit?, stopLoss?, openedAt`. `markPrice` is the mark when read; watch `perp:<COIN>` for the live one    |
-| `GET /perps/fills?coin=&before=&limit=` | Closed rounds, newest first (50; `limit` 1–100; `before` = the last row's `closedAt` pages back): `id, positionId, coin, side, leverage, notional, margin, entryPrice, exitPrice, realized, realizedPct, fee, builderFee, reason, openedAt, closedAt` |
-| `GET /perps/transfers`                  | Moves in and out, newest first (50)                                                                                                                                                                                                                   |
+| Route                                   | Answer                                                                                                                                                                                                                                                                                                      |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /perps/account`                    | `{ balance, marginUsed, availableMargin, withdrawable, unrealized, realized, enabled }`                                                                                                                                                                                                                     |
+| `GET /perps/positions?coin=`            | Open positions: `id, coin, icon?, side, leverage, notional, margin, entryPrice, markPrice, liquidationPrice, unrealized, unrealizedPct, takeProfit?, stopLoss?, openedAt`. `markPrice` is the mark when read; watch `perp:<COIN>` for the live one. `takeProfit` and `stopLoss` are what rests at the venue |
+| `GET /perps/fills?coin=&before=&limit=` | Closed rounds, newest first (50; `limit` 1–100; `before` = the last row's `closedAt` pages back): `id, positionId, coin, side, leverage, notional, margin, entryPrice, exitPrice, realized, realizedPct, fee, builderFee, reason, openedAt, closedAt`                                                       |
+| `GET /perps/transfers`                  | Moves in and out, newest first (50)                                                                                                                                                                                                                                                                         |
 
 Anyone's, public (optional auth; `mine` marks the viewer's own rows):
 
@@ -205,8 +270,8 @@ Anyone's, public (optional auth; `mine` marks the viewer's own rows):
 
 A perp round is a **trade** with an identity of its own: `id` is the position's row id (the `positionId` on fills, people positions and marks), and it stays the same open or closed.
 
-- `GET /perps/trades/:id` (public): who (`userId`, `username`, `avatar`), `coin`, `symbol`, `unitsPerContract`, `icon`, `marketId`, `side`, `leverage`, `notional`, `margin`, `entryPrice`, `markPrice` (live while open), `liquidationPrice`, `takeProfit`, `stopLoss`, `status` (`open`, `closed`, `liquidated`, `take-profit`, `stop-loss`), `openedAt`, `closedAt`, `exitPrice`, `realized` (once closed), `pnl` and `pnlPct` (unrealized at the mark while open, realized after), `fee`, `builderFee`, `comment?`, `mine?`. `404 not-found` for an id that is not a trade.
-- `GET /perps/trades/recent?limit=&sort=&days=` (public): the latest closed rounds across every trader, newest first, each a fill plus `who` (20; `limit` 1–50). `sort=best` ranks them by realized result and `days` (1–90) keeps only the rounds closed in the last so many days: the best trades of the week is `?sort=best&days=7`.
+- `GET /perps/trades/:id` (public): who (`userId`, `username`, `avatar`), `coin`, `symbol`, `unitsPerContract`, `icon`, `marketId`, `side`, `leverage`, `notional`, `margin`, `entryPrice`, `markPrice` (live while open), `liquidationPrice`, `takeProfit`, `stopLoss`, `status` (`open`, `closed`, `liquidated`, `take-profit`, `stop-loss`), `openedAt`, `closedAt`, `exitPrice`, `realized` (once closed), `pnl` and `pnlPct` (unrealized at the mark while open, realized after), `fee`, `builderFee`, `comment?`, `mine?`, plus recorded lifecycle `events` and `eventsTruncated` ([execution bubbles](/guides/trades#changes-within-a-perp-trade)). `404 not-found` for an id that is not a trade.
+- `GET /perps/trades/recent?limit=&sort=&days=&scope=` (public): the latest closed rounds across every trader, newest first, each a fill plus `who` (20; `limit` 1–50). `scope=following` limits results to the signed-in viewer and people they follow (an anonymous request returns an empty list). `sort=best` ranks them by realized result and `days` (1–90) keeps only the rounds closed in the last so many days: the best trades of the week is `?sort=best&days=7`.
 
 Every trade has a **public page** at `https://dim.cool/app/trades/<id>`, readable signed out. Its **share link** adds `?ref=<trader username>`, so a visitor who signs up from it joins as the trader's [referral](/guides/referrals) (first touch wins: a code already captured is kept; a visitor who arrives without a code adopts the trader too). The server draws a **card image** for the link at `https://dim.cool/og/t/<id>.png` (1200 × 630), which is what social networks show.
 
@@ -258,10 +323,11 @@ Every refusal is a `{ code, message }` body; the SDK maps `code` to `PerpError.r
 | `closed`                                                                            | 400    | The market has no fresh mark                                                                                |
 | `max-leverage`                                                                      | 400    | Above the market's `maxLeverage`                                                                            |
 | `min-notional`                                                                      | 400    | Size below `minNotional`                                                                                    |
-| `insufficient`                                                                      | 400    | Margin plus fee above `withdrawable`, or a withdrawal above it                                              |
+| `insufficient`                                                                      | 400    | Insufficient trading margin including fees, or a withdrawal above `withdrawable`                            |
 | `min-deposit`                                                                       | 400    | A move in below `minDeposit`                                                                                |
 | `min-withdraw`                                                                      | 400    | A withdrawal below `minWithdraw`                                                                            |
 | `unsupported-order`                                                                 | 400    | An order the venue adapter does not place                                                                   |
+| `bad-trigger`                                                                       | 400    | A take profit or stop loss on the wrong side of the mark; `field` names which                               |
 | `action-in-flight`                                                                  | 400    | Another perps action of this user is running; one at a time                                                 |
 | `consent-outdated`                                                                  | 400    | `consentVersion` is missing or not the current one                                                          |
 | `privy-session-required`                                                            | 400    | `POST /perps/enable` without a Privy identity token: use self enrolment                                     |
@@ -293,6 +359,8 @@ Moving money adds `route-unavailable`, `expired`, `origin-failed`, `not-resumabl
 | `prepareSelfEnrollment(consentVersion)`, `completeSelfEnrollment(signatures)`, `enrollSelf(consentVersion, sign)`                                                                                              | `POST /perps/enroll/self`, `/enroll/self/complete`         |
 | `account()`, `positions()`, `fills()`, `fillsPage(query)`, `transfers()`                                                                                                                                       | `GET /perps/account`, `/positions`, `/fills`, `/transfers` |
 | `quote(ticket)`, `open(ticket)`, `close(positionId)`                                                                                                                                                           | `POST /perps/quote`, `/orders`, `/positions/:id/close`     |
+| `reduce(positionId, fractionBps)`                                                                                                                                                                              | `POST /perps/positions/:id/reduce` (1–9999 basis points)   |
+| `setTriggers(positionId, { takeProfit?, stopLoss? })`                                                                                                                                                          | `PATCH /perps/positions/:id/triggers`                      |
 | `quoteMove(direction, amount, opts?)`, `moveIn(amount, opts?)`, `moveOut(amount, opts?)`, `signMove(transfer)`, `moveInAndSign(amount, opts?)`, `submitLeg(id, index, body)`, `transfer(id)`, `resumeMove(id)` | `/perps/transfers/*`                                       |
 | `createPerpsSessionController()`, `createPerpMarketSessionController(coin)`, `observePerps*()`, `observePerpMarket(coin)`                                                                                      | socket sessions                                            |
 
@@ -314,6 +382,7 @@ Agent tools take dollars and answer every amount as minor units plus a formatted
 | `dim_quote_perp`                                                                                                                                         | `{ coin, side, sizeUsd, leverage, takeProfit?, stopLoss? }`: price a ticket (`sizeUsd` is the **margin**)                              |
 | `dim_open_perp`                                                                                                                                          | Same parameters plus `comment?`: quotes first, refuses with the reason on a reject, then opens                                         |
 | `dim_close_perp`                                                                                                                                         | `{ positionId }`                                                                                                                       |
+| `dim_set_perp_triggers`                                                                                                                                  | `{ positionId, takeProfit?, stopLoss? }`: a price sets, `null` or `0` removes, a key left out keeps                                    |
 | `dim_get_perp_market_activity`                                                                                                                           | `{ coin, limit? }`: DIM traders' positions on a market with TP, SL, PnL and comments, the latest opens and closes                      |
 | `dim_get_perp_trades_of`                                                                                                                                 | `{ user, before?, limit? }`: one user's closed rounds, paged with `nextBefore`                                                         |
 | `dim_get_recent_perp_trades`                                                                                                                             | `{ limit?, sort?, days? }`: the latest closed rounds across every trader; `sort: 'best'` with `days` ranks a window by realized result |
@@ -324,7 +393,7 @@ The loop for an agent: `dim_get_perps_status` → `dim_enable_perps` → `dim_mo
 
 ## REST
 
-Every route except the status and the two that finish a move answers `503` with the availability codes first. Optional auth: a bearer token adds `mine` and `followedByYou`; Required: `JwtAuthGuard` ([authentication](/guides/authentication)).
+Most trading routes check availability first. Status reports the reason directly; existing limit-order reads, status checks and cancellation, and the two routes that finish a move, remain available for recovery. Optional auth: a bearer token adds `mine` and `followedByYou`; Required: `JwtAuthGuard` ([authentication](/guides/authentication)).
 
 | Method | Path                                            | Auth     | Purpose                                                           |
 | ------ | ----------------------------------------------- | -------- | ----------------------------------------------------------------- |
@@ -350,10 +419,14 @@ Every route except the status and the two that finish a move answers `503` with 
 | GET    | `/perps/transfers`                              | Required | Your moves in and out                                             |
 | POST   | `/perps/quote`                                  | Required | Price a ticket (200 with `reject` when refused)                   |
 | POST   | `/perps/orders`                                 | Required | Open a position from the ticket's inputs                          |
-| POST   | `/perps/positions/:id/close`                    | Required | Close at the mark; answers the fill                               |
+| POST   | `/perps/positions/:id/close`                    | Required | Market close; answers the fill                                    |
+| POST   | `/perps/positions/:id/reduce`                   | Required | `{ fractionBps }`: partial market close                           |
+| PATCH  | `/perps/positions/:id/triggers`                 | Required | `{ takeProfit?, stopLoss? }`: set, change or remove; the position |
 | POST   | `/perps/transfers/quote`                        | Required | `{ direction?, amount, network?, asset? }`: preview a move        |
 | POST   | `/perps/transfers/in`                           | Required | `{ amount, network?, asset?, idempotencyKey? }`                   |
 | POST   | `/perps/transfers/out`                          | Required | `{ amount, idempotencyKey? }` to the home network                 |
 | GET    | `/perps/transfers/:id`                          | Required | One move: `state`, `steps`, `resting`, `canResume`                |
 | POST   | `/perps/transfers/:id/legs/:index/submit`       | Required | `{ signedTransaction }`, `{ signature }` or `{ txHashes }`        |
 | POST   | `/perps/transfers/:id/resume`                   | Required | Continue a move with `canResume`                                  |
+
+Limit-order endpoints and their request fields are documented in [Limit orders → REST contract](/guides/limit-orders#rest-contract).

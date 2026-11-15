@@ -14,7 +14,7 @@ The **prices** area feeds every part of DIM that needs a market price: the token
 | `evm:<chainId>:<address>` | An EVM token (`evm:<chainId>:native` is the chain's coin) | Reserved; used as holdings ids                        |
 | `perp:<COIN>`             | A perpetual future on the perps venue                     | Hyperliquid public mids, polled                       |
 
-**`perp:<COIN>` market ids are the perps' marks**: `perp:SOL`, `perp:kBONK` (coins case-sensitive, exactly as `GET /perps/markets` spells them) are what [perps](/guides/perps) quote, chart and liquidate on. A perp market is served in `PerpMarket.marketId`, and the SDK's `perpMarketId('SOL')` builds it.
+**`perp:<COIN>` market ids are the perps' marks**: `perp:SOL`, `perp:kBONK` (coins case-sensitive, exactly as `GET /perps/markets` spells them) identify the reference feed used by [perps](/guides/perps). Live perp charts use the separate last-trade stream described below; liquidation and execution are decided by the venue, not by a displayed chart tick. A perp market is served in `PerpMarket.marketId`, and the SDK's `perpMarketId('SOL')` builds it.
 
 Every market describes its **feed**: the provider, whether prices are streamed or polled, the nominal update interval, whether ticks carry the provider's own timestamp, the finest candle resolution and whether history is available.
 
@@ -23,6 +23,31 @@ Every market describes its **feed**: the provider, whether prices are streamed o
   set. Since the August 2026 Pyth Core upgrade Hermes requires a key, and
   sub-second updates need the paid Pro plan.
 </Note>
+
+## Live perp charts and order books
+
+Perp charts use Hyperliquid's last trades and native candles through `sdk.marketData`. This is separate from the `sdk.prices` reference feed: the last traded price, the headline reference price and an eventual fill need not be identical. Simple renders the line; Pro renders candles with selectable intervals. The optional read-only order book shows up to 20 levels per side and subscribes only while open.
+
+```tsx
+import { usePerpChartStream, usePerpOrderBook } from '@dimcool/react-sdk';
+
+const chart = usePerpChartStream('perp:BTC', { interval: '15m' });
+const book = usePerpOrderBook('perp:BTC', { enabled: bookOpen });
+// chart.candles, chart.trades, chart.lastTrade, chart.status, chart.loadOlder()
+// book.book, book.status, book.reason
+```
+
+These public streams work without signing in. The SDK shares sessions by market and interval, maintains versions and history outside React, and resynchronizes after gaps or reconnects. Hooks release their subscriptions while the document is hidden. Show the supplied connection/freshness status; cached data is not a live quote. Switching markets must never display the previous market's book as the new one.
+
+The API aggregates venue subscriptions through one fenced leader and distributes `market-stream` envelopes in `mstream:` rooms. Envelopes carry `{ generation, seq }`; clients discard older versions and recover missing snapshots. HTTP recovery reads centrally cached data rather than calling Hyperliquid separately for each viewer:
+
+| Method | Path                                                            | Purpose                                                                                       |
+| ------ | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| GET    | `/prices/markets/:id/venue-candles?interval=15m&before=&limit=` | Native venue candles; `before` is exclusive milliseconds from `nextBefore`, limit up to 1,000 |
+| GET    | `/prices/markets/:id/book`                                      | Latest published book snapshot, with freshness status                                         |
+| GET    | `/prices/markets/:id/trades/recent`                             | Recent streamed trades with their version                                                     |
+
+For JavaScript without React, use `sdk.marketData.createChartStreamController(marketId, interval)` or `createOrderBookController(marketId)` and release the session when finished. One-off reads are `getVenueCandles`, `getBookSnapshot` and `getRecentTrades`. The flags `enable-perp-chart-stream` and `enable-perp-order-book` control these surfaces separately from the general price feed. Neither chart nor book data submits an order or guarantees an execution price.
 
 ## Market registry
 
@@ -175,7 +200,7 @@ See the [MCP tools reference](/mcp/tools#prices).
 
 ## REST Endpoints
 
-All public (a bearer token is optional), rate limited separately from the rest of the API, and behind the `enable-price-feeds` feature flag (503 `PRICES_DISABLED` when off).
+The general price routes below accept an optional bearer token, except the admin status endpoint. They are rate limited separately and use the `enable-price-feeds` flag (503 `PRICES_DISABLED` when off). The perp stream routes above have their own flags.
 
 | Method | Path                                                              | Purpose                                                                      |
 | ------ | ----------------------------------------------------------------- | ---------------------------------------------------------------------------- |

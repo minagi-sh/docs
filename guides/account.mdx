@@ -70,11 +70,13 @@ if (check.valid && check.available) {
 
 `PATCH /users/me/profile` takes any of:
 
-| Field       | Rule                                                                                                             |
-| ----------- | ---------------------------------------------------------------------------------------------------------------- |
-| `bio`       | Up to 500 characters                                                                                             |
-| `username`  | Same rules as above                                                                                              |
-| `onboarded` | `true` records the web app's first-visit tour as finished or skipped (`onboardedAt`); `false` makes it due again |
+| Field         | Rule                                                                                                               |
+| ------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `bio`         | Up to 500 characters                                                                                               |
+| `username`    | Same rules as above                                                                                                |
+| `onboarded`   | `true` records the web app's first-visit tour as finished or skipped (`onboardedAt`); `false` makes it due again   |
+| `mascot`      | The face shown when there is no photo: an integer index into the web app's faces (0 to 99); `null` forgets it      |
+| `coverPreset` | The ready-made cover shown when there is no cover image, by id (lowercase, up to 24 characters); `null` forgets it |
 
 Images are multipart uploads with one `file` field: JPEG, PNG, WebP or GIF, up to 5 MB.
 

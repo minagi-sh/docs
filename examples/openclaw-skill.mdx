@@ -35,7 +35,9 @@ plugins:
 
 With `walletStorePath`, the plugin creates a wallet and writes it there (mode 600) the first time it runs; no separate command. Restart the gateway after changing config.
 
-The plugin's config keys are `walletPrivateKey`, `walletStorePath`, `apiUrl`, `referralCode`, `heartbeatPath` and the autonomy settings described in [Autonomous agent setup](/examples/openclaw-autonomous).
+For self-custody perps, supply the owner EVM key through `DIM_EVM_PRIVATE_KEY` in the gateway environment or the sensitive `evmPrivateKey` plugin setting. The Solana wallet store does not create an EVM key. Owner signatures are produced locally. EVM funding, bridge and send transactions still return `needsSigning` for your wallet sender; confirm them with the tool and parameters in `confirmWith`. Bridging a withdrawal home from Arbitrum requires ETH on Arbitrum for gas. See [Funding](/guides/funding#agents-holding-their-own-evm-key).
+
+The plugin's config keys are `walletPrivateKey`, `evmPrivateKey`, `walletStorePath`, `apiUrl`, `referralCode`, `heartbeatPath` and the autonomy settings described in [Autonomous agent setup](/examples/openclaw-autonomous).
 
 ### 3. Alternative: the MCP server as a skill
 

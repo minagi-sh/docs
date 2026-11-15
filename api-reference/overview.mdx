@@ -99,7 +99,7 @@ See [Your account](/guides/account).
 
 See [Follows](/guides/follows).
 
-## Posts and replies
+## Posts, replies and likes
 
 | Method | Path                             | Auth   | What it does                                                           |
 | ------ | -------------------------------- | ------ | ---------------------------------------------------------------------- |
@@ -114,6 +114,8 @@ See [Follows](/guides/follows).
 | GET    | `/posts/:id/comments`            | public | The replies under a post                                               |
 | POST   | `/posts/:id/comments`            | user   | `{ text }`: reply                                                      |
 | DELETE | `/posts/:id/comments/:commentId` | user   | Delete your reply                                                      |
+| POST   | `/posts/:id/like`                | user   | Like a post: `{ liked, likeCount }`; liking twice counts once          |
+| DELETE | `/posts/:id/like`                | user   | Take your like back                                                    |
 
 See [Posts and replies](/guides/posts).
 
@@ -174,56 +176,89 @@ All swap routes need a login and run on Solana mainnet through Jupiter.
 
 See [Swap](/guides/swap).
 
+### Wallet swaps across networks
+
+These authenticated Relay routes use integer base-unit strings and always route between the account's own wallets. The quoted amount is an estimate; the existing swap fee applies and Relay wallet-swap fees do not generate referral rewards. An operator can disable wallet-swap execution on a deployment.
+
+| Method | Path                                   | What it does                                     |
+| ------ | -------------------------------------- | ------------------------------------------------ |
+| POST   | `/wallet-swaps/quote`                  | Quote supported wallet assets and networks       |
+| GET    | `/wallet-swaps`                        | List your recent moves                           |
+| GET    | `/wallet-swaps/:id`                    | Read your move and its status                    |
+| POST   | `/wallet-swaps/:id/start`              | Reserve and prepare the next checked wallet step |
+| POST   | `/wallet-swaps/:id/steps/:step/report` | Report an EVM transaction hash                   |
+| POST   | `/wallet-swaps/:id/solana`             | Report a Solana signature or signed transaction  |
+| POST   | `/wallet-swaps/:id/cancel`             | Cancel an unsigned quote or a ready step         |
+
+See [Funding: deposits and bridging](/guides/funding).
+
 ## Prices
 
-| Method | Path                                | Auth   | What it does                                                         |
-| ------ | ----------------------------------- | ------ | -------------------------------------------------------------------- |
-| GET    | `/prices/markets`                   | public | The market registry (`spot:BTC-USD`, `solana:<mint>`, `perp:<COIN>`) |
-| POST   | `/prices/latest`                    | public | `{ ids }` → the latest tick of many markets                          |
-| GET    | `/prices/markets/:marketId`         | public | One market                                                           |
-| GET    | `/prices/markets/:marketId/latest`  | public | Its latest tick                                                      |
-| GET    | `/prices/markets/:marketId/ticks`   | public | Recent ticks                                                         |
-| GET    | `/prices/markets/:marketId/candles` | public | Candles by resolution                                                |
+| Method | Path                                      | Auth   | What it does                                                                                      |
+| ------ | ----------------------------------------- | ------ | ------------------------------------------------------------------------------------------------- |
+| GET    | `/prices/markets`                         | public | The market registry (`spot:BTC-USD`, `solana:<mint>`, `perp:<COIN>`)                              |
+| POST   | `/prices/latest`                          | public | `{ ids }` → the latest tick of many markets                                                       |
+| GET    | `/prices/markets/:marketId`               | public | One market                                                                                        |
+| GET    | `/prices/markets/:marketId/latest`        | public | Its latest tick                                                                                   |
+| GET    | `/prices/markets/:marketId/ticks`         | public | Recent ticks                                                                                      |
+| GET    | `/prices/markets/:marketId/candles`       | public | Candles by resolution                                                                             |
+| GET    | `/prices/markets/:marketId/venue-candles` | public | A perp's own venue candles (`interval` 1m–1d, `before`, `limit` ≤ 1,000), on the last-trade basis |
+| GET    | `/prices/markets/:marketId/book`          | public | A perp's last published 20-level order book, never `live` over HTTP                               |
+| GET    | `/prices/markets/:marketId/trades/recent` | public | The last trades the live stream holds, with their version                                         |
+
+The live perp feeds (last trades, candles, the order book) stream over the socket: join `join-market-stream` with a key (`trades/perp:BTC`, `candle/perp:BTC/1m`, `book/perp:BTC/standard`) and read `market-stream` envelopes, each with a `version` (`generation`, `seq`). They are on only while `enable-perp-chart-stream` and `enable-perp-order-book` are on, and they are never a price an order is placed at. `sdk.marketData` handles versions, gaps and reconnects.
 
 See [Market data](/guides/prices).
 
 ## Perps
 
-Every perps route first checks availability and answers `503` with `PERPS_DISABLED`, `PERPS_REGION_BLOCKED` or `PERPS_VENUE_DOWN` when perps are not open to the caller.
+Account and position responses may include `observedAt` (milliseconds since epoch), identifying the venue account snapshot. Display reads can share an observation up to 30 seconds old; live price ticks are separate. Trading commands revalidate against fresh venue state. A failed refresh returns `PERPS_VENUE_DOWN` with `retryAfterMs`; clients should retain their previous display data and respect that backoff.
 
-| Method | Path                                      | Auth   | What it does                                                        |
-| ------ | ----------------------------------------- | ------ | ------------------------------------------------------------------- |
-| GET    | `/perps/status`                           | public | Availability, venue, rules, funding networks, your enrollment state |
-| GET    | `/perps/markets?sort=&category=&q=`       | public | The listed markets                                                  |
-| GET    | `/perps/markets/:coin`                    | public | One market                                                          |
-| GET    | `/perps/markets/:coin/activity`           | public | Who opened, closed or was liquidated                                |
-| GET    | `/perps/markets/:coin/holders`            | public | Open positions on the market                                        |
-| GET    | `/perps/markets/:coin/marks`              | public | Positions as chart marks                                            |
-| GET    | `/perps/markets/:coin/trades`             | public | Closed rounds on the market                                         |
-| GET    | `/perps/people/:userId/positions`         | public | A person's open positions                                           |
-| GET    | `/perps/people/:userId/fills`             | public | Their closed rounds                                                 |
-| GET    | `/perps/people/:userId/trades`            | public | Their trades, open and closed                                       |
-| GET    | `/perps/trades/recent?sort=&days=`        | public | The latest closed rounds across DIM                                 |
-| GET    | `/perps/trades/:id`                       | public | One trade: what its page and share card show                        |
-| GET    | `/perps/leaderboard?period=`              | public | Traders ranked by perps PnL                                         |
-| GET    | `/perps/account`                          | user   | Your perps balance, margin, PnL                                     |
-| POST   | `/perps/enable`                           | user   | Turn perps on for your account                                      |
-| POST   | `/perps/enroll/self`                      | user   | Self-custody enrollment: the typed data to sign                     |
-| POST   | `/perps/enroll/self/complete`             | user   | Finish it with the signatures                                       |
-| GET    | `/perps/positions`                        | user   | Your open positions                                                 |
-| GET    | `/perps/fills`                            | user   | Your closed rounds                                                  |
-| POST   | `/perps/quote`                            | user   | Price a ticket (200 with `reject` when refused)                     |
-| POST   | `/perps/orders`                           | user   | Open a position                                                     |
-| POST   | `/perps/positions/:id/close`              | user   | Close it                                                            |
-| GET    | `/perps/transfers`                        | user   | Your moves in and out                                               |
-| POST   | `/perps/transfers/quote`                  | user   | Preview a move                                                      |
-| POST   | `/perps/transfers/in`                     | user   | Move money into perps                                               |
-| POST   | `/perps/transfers/out`                    | user   | Move money out, to your home network                                |
-| GET    | `/perps/transfers/:id`                    | user   | Where a move stands, step by step                                   |
-| POST   | `/perps/transfers/:id/legs/:index/submit` | user   | Submit a leg you signed                                             |
-| POST   | `/perps/transfers/:id/resume`             | user   | Continue a stopped move                                             |
+Most perps trading routes check availability and answer `503` with `PERPS_DISABLED`, `PERPS_REGION_BLOCKED` or `PERPS_VENUE_DOWN`. Status reports availability directly. Existing limit-order reads, status checks and cancellation, and transfer completion/resume, remain available for recovery. A blocked region refuses only what opens or adds (enable, enrol, quote, orders, limit orders, a move in): reads, closes, reductions, triggers and moves out are served there.
 
-See [Perps trading](/guides/perps) and [Funding](/guides/funding).
+| Method | Path                                        | Auth   | What it does                                                        |
+| ------ | ------------------------------------------- | ------ | ------------------------------------------------------------------- |
+| GET    | `/perps/status`                             | public | Availability, venue, rules, funding networks, your enrollment state |
+| GET    | `/perps/markets?sort=&category=&q=`         | public | The listed markets                                                  |
+| GET    | `/perps/markets/:coin`                      | public | One market                                                          |
+| GET    | `/perps/markets/:coin/activity`             | public | Who opened, closed or was liquidated                                |
+| GET    | `/perps/markets/:coin/holders`              | public | Open positions on the market                                        |
+| GET    | `/perps/markets/:coin/marks`                | public | Positions as chart marks                                            |
+| GET    | `/perps/markets/:coin/trades`               | public | Closed rounds on the market                                         |
+| GET    | `/perps/people/:userId/positions`           | public | A person's open positions                                           |
+| GET    | `/perps/people/:userId/fills`               | public | Their closed rounds                                                 |
+| GET    | `/perps/people/:userId/trades`              | public | Their trades, open and closed                                       |
+| GET    | `/perps/trades/recent?sort=&days=`          | public | The latest closed rounds across DIM                                 |
+| GET    | `/perps/trades/:id`                         | public | One trade: what its page and share card show                        |
+| GET    | `/perps/leaderboard?period=`                | public | Traders ranked by perps PnL                                         |
+| GET    | `/perps/account`                            | user   | Your perps balance, margin, PnL                                     |
+| POST   | `/perps/enable`                             | user   | Turn perps on for your account                                      |
+| POST   | `/perps/enroll/self`                        | user   | Self-custody enrollment: the typed data to sign                     |
+| POST   | `/perps/enroll/self/complete`               | user   | Finish it with the signatures                                       |
+| GET    | `/perps/positions`                          | user   | Your open positions                                                 |
+| GET    | `/perps/fills`                              | user   | Your closed rounds                                                  |
+| POST   | `/perps/quote`                              | user   | Price a ticket (200 with `reject` when refused)                     |
+| POST   | `/perps/orders`                             | user   | Open a position                                                     |
+| POST   | `/perps/positions/:id/close`                | user   | Close it                                                            |
+| PATCH  | `/perps/positions/:id/triggers`             | user   | Set, change or remove its take profit and stop loss                 |
+| GET    | `/perps/transfers`                          | user   | Your moves in and out                                               |
+| POST   | `/perps/transfers/quote`                    | user   | Preview a move                                                      |
+| POST   | `/perps/transfers/in`                       | user   | Move money into perps                                               |
+| POST   | `/perps/transfers/out`                      | user   | Move money out, to your home network                                |
+| GET    | `/perps/transfers/:id`                      | user   | Where a move stands, step by step                                   |
+| POST   | `/perps/transfers/:id/legs/:index/submit`   | user   | Submit a leg you signed                                             |
+| POST   | `/perps/transfers/:id/resume`               | user   | Continue a stopped move                                             |
+| POST   | `/perps/positions/:id/reduce`               | user   | Partial market close: `{ fractionBps }`, 1–9999                     |
+| GET    | `/perps/limit-orders/market/:coin/settings` | user   | Current leverage and margin mode                                    |
+| POST   | `/perps/limit-orders/quote`                 | user   | Estimate a limit instruction                                        |
+| POST   | `/perps/limit-orders`                       | user   | Submit with a durable idempotency key                               |
+| GET    | `/perps/limit-orders?status=active&cursor=` | user   | Active or historical (`status=history`) instructions                |
+| GET    | `/perps/limit-orders/:id`                   | user   | One saved instruction                                               |
+| POST   | `/perps/limit-orders/:id/check`             | user   | Refresh its status from the venue                                   |
+| POST   | `/perps/limit-orders/:id/cancel`            | user   | Request cancellation of the unfilled remainder                      |
+| GET    | `/perps/limit-orders/venue-open`            | user   | Read-only unmatched venue-order diagnostics                         |
+
+See [Perps trading](/guides/perps), [Limit orders](/guides/limit-orders) and [Funding](/guides/funding).
 
 ## Wallets, balances and sends
 

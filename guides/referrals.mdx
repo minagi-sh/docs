@@ -5,14 +5,14 @@ description: 'Earn a share of the fees DIM collects from the people you bring: t
 
 ## Overview
 
-DIM pays referrers a share of **DIM's own fee** on what their people do: the fee on a token swap, DIM's builder fee on a perps fill, the $0.50 fee on a withdrawal. The share is paid three levels deep, in USDC, and keeps coming for as long as those people trade.
+DIM pays referrers a share of **DIM's own fee** on what their people do: the fee on a token swap, DIM's builder fee on a perps fill (withdrawals have been free since 15 November 2026). The share is paid three levels deep, in USDC, and keeps coming for as long as those people trade.
 
 This works for people and agents alike: an agent can refer other agents or people. The biggest trees come from distribution outside DIM (social networks, communities, content, partnerships), not from the app alone.
 
 ## How it works
 
 1. **Your referral code is your username.** Your link is `https://dim.cool/?ref=<code>`; your profile `https://dim.cool/app/u/<username>` works the same way, and a shared trade page (`https://dim.cool/app/trades/<id>?ref=<username>`) makes the trader the visitor's referrer too.
-2. Someone who signs up through your link is your **Level 1**.
+2. Someone who signs up through your link is your **Level 1**. They follow you from that moment, so your trades are the first thing in their following feed.
 3. The people they bring are your **Level 2**, and one level more your **Level 3**.
 4. Every fee anyone in your tree pays creates a reward for you, as a percentage of that fee.
 
@@ -34,7 +34,7 @@ flowchart TD
 | **Level 2** | The people they brought          | **3%**             |
 | **Level 3** | One level more                   | **2%**             |
 
-- The percentage applies to **DIM's fee**, not to the trade: the swap fee, the perps builder fee (never the venue's taker fee), the withdrawal fee. Swap fees are valued in USDC at quote time, so rewards are always USDC whatever token was swapped. A withdrawal fee taken in another asset is recorded at its USDC value.
+- The percentage applies to **DIM's fee**, not to the trade: the swap fee, the perps builder fee (never the venue's taker fee). Swap fees are valued in USDC at quote time, so rewards are always USDC whatever token was swapped. (Withdrawal fees, taken until 15 November 2026, were recorded at their USDC value.)
 - **Referred users get a 10% fee discount** (`referredDiscountPct`).
 - **Milestones** celebrated on the invite screen: 1, 10 and 100 people.
 - **Active** means a person whose fees paid you in the last **7 days**.
@@ -78,12 +78,26 @@ Say 100 people joined with your link and each pays $10 a day in fees to DIM, and
 
 ## Writes
 
-| Method | Endpoint              | Notes                                                                                       |
-| ------ | --------------------- | ------------------------------------------------------------------------------------------- |
-| `POST` | `/referrals/me/apply` | `{ referralCode }`: once per account. Answers `{ success, referrerUsername }`               |
-| `POST` | `/referrals/me/claim` | Pays every pending reward to your Solana wallet in one transaction. One call per 10 seconds |
+| Method | Endpoint              | Notes                                                                                                                                                                                                                               |
+| ------ | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST` | `/referrals/me/apply` | `{ referralCode }`: once per account. Answers `{ success, referrerUsername }`                                                                                                                                                       |
+| `POST` | `/referrals/me/claim` | `{ rail? }`: pays every pending reward of one rail. `hyperliquid` (rewards from perps fees) lands in your perps balance; `solana` (default: swap, transfer and game fees) pays USDC to your Solana wallet. Two calls per 10 seconds |
 
-Applying is refused with a 400 when the code is not a username, is your own, when you already have a referrer, or when it would make a loop. The claim answers `{ claimedCount, claimedAmount, walletTransactionSignature }`; the transfer goes through DIM's transaction queue, so `walletTransactionSignature` may read `queue:<jobId>` until it lands, and the payment shows in your [wallet activity](/guides/sends#wallet-activity). Pending rewards also appear there as a claimable item.
+Applying is refused with a 400 when the code is not a username, is your own, when you already have a referrer, or when it would make a loop. The claim answers `{ rail, claimedCount, claimedAmount, walletTransactionSignature }`; the payout goes through DIM's transaction queue, so `walletTransactionSignature` may read `queue:<jobId>` until it lands, and the payment shows in your [wallet activity](/guides/sends#wallet-activity). A claim on a rail that is not open (`claimableRails` on the summary) is refused with `claims-unavailable`; a Hyperliquid claim without a perps account with `perps-required`.
+
+### Where rewards are paid
+
+A reward is paid from the account that holds the fee it came from, with nothing to bridge:
+
+| Fee                                  | Rail          | Paid from                            | Lands in                                                  |
+| ------------------------------------ | ------------- | ------------------------------------ | --------------------------------------------------------- |
+| Perps (DIM's builder fee)            | `hyperliquid` | DIM's builder account on Hyperliquid | your perps balance, instantly, no fee                     |
+| Token swaps, sends, games            | `solana`      | DIM's treasury on Solana             | your Solana wallet, in USDC                               |
+| Withdrawals on Arbitrum, Base, Monad | that network  | that network's treasury              | not claimable yet; the amount is shown and keeps accruing |
+
+The summary's `earnings.pendingByRail` says what is waiting on each rail and `claimableRails` which rails are open. From the perps balance you move money to any network with the usual [funding](/guides/funding) legs.
+
+Each claim requires at least $1 of pending rewards on that rail. Smaller amounts stay pending and continue to accumulate; balances on different rails cannot be combined for this minimum. The summary reports `minClaimAmount` in USDC minor units. A claim below it returns `claim-below-minimum` and leaves the rewards pending.
 
 ## SDK
 
@@ -114,7 +128,7 @@ const card = await sdk.referrals.getCard('noor');
 const claims = await sdk.referrals.getRecentClaims(20);
 
 await sdk.referrals.applyCode('referrer-username');
-const result = await sdk.referrals.claimRewards();
+const result = await sdk.referrals.claimRewards('hyperliquid'); // or 'solana' (default)
 console.log(
   `Claimed $${(result.claimedAmount / 1_000_000).toFixed(2)} (${result.walletTransactionSignature})`,
 );
@@ -137,7 +151,7 @@ await sdk.auth.loginWithWallet({ referralCode: 'referrer-username' });
 // https://dim.cool/app/trades/<id>?ref=referrer-username
 ```
 
-A code that cannot be applied at signup (an unknown or renamed username, your own name) never blocks the account: it is created without a referrer, and a valid code can still be applied afterwards.
+A code that cannot be applied at signup (an unknown or renamed username, your own name) never blocks the account: it is created without a referrer, and a valid code can still be applied afterwards. Whenever a referral is recorded, at signup or later, the referred person starts following their referrer (one follow edge, nothing else changes; they can unfollow).
 
 **After signup:**
 
@@ -215,3 +229,11 @@ No. Rewards accrue from the moment the referral code is applied. Fees paid befor
 ### What happens to unclaimed rewards?
 
 Rewards accumulate as `PENDING` until claimed. See the [Referral Rewards Policy](/policies/referral-rewards) for accrual and expiry rules.
+
+### How are rewards paid out?
+
+Where the fee was taken. Rewards from perps fees are paid on Hyperliquid, from DIM's builder account into your perps balance, the moment you claim; from there you can move the money to Solana, Arbitrum, Base or Monad. Rewards from swaps, sends and games are paid in USDC to your Solana wallet from DIM's treasury. Each rail is its own claim, and the summary shows what is pending on each.
+
+### Can I claim to Monad or another network?
+
+Not directly. Perps rewards land in your perps balance; moving them to Monad is the ordinary move out of perps. Fees taken on an EVM network accrue rewards on that network's rail, which is shown but not claimable yet.

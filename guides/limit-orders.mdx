@@ -1,0 +1,143 @@
+---
+title: 'Limit orders'
+description: 'Choose an entry price, manage resting orders, attach take profit and stop loss, and integrate limit orders through the SDK or REST API.'
+---
+
+## Place an order
+
+On a perp market, switch from **Market** to **Limit**. The same trade box keeps your direction, amount and leverage when you switch tabs.
+
+1. Choose **Long** or **Short**, and enter either a total USD budget (including opening fees) or token quantity. Changing the unit clears the amount so dollars cannot accidentally become tokens.
+2. The **Limit price** starts at the current live price once. Type a different price or use the crosshair to pick it on the chart. Live updates do not overwrite your chosen price. The signed percentage compares your limit with the latest trade from the same shared live feed as the chart. It is a price difference, not expected profit. When that feed is reconnecting or stale, the comparison is hidden until live data returns. If streaming is disabled, the ticket uses the market mark instead.
+3. Choose a whole-number leverage up to the market's maximum. Leverage is a setting of the market position, not an independent setting for each resting order. If changing it affects an existing position, the ticket explains this before submission. Opposite-side orders reduce the current position and retain its leverage.
+4. Optionally add **Take profit / Stop loss** for an entry, using the same editor as market orders: choose a price, a dollar gain/loss, a percentage of margin, or pick on the chart. Calculations use your limit entry and rounded order size. A valid limit price is required to open the editor; dollar and percentage modes also need an amount. The help icon explains how attached protection works.
+5. Check the quantity, margin and estimated fee. The small info button beside quantity shows the normalized limit price, estimated order value and cross/isolated margin mode. These details open without expanding the ticket.
+6. Select **Place limit order**, or **Change leverage & place order** when the current position is affected.
+
+A buy can fill at the limit or lower; a sell at the limit or higher. These are good-till-canceled orders. They may fill immediately if they cross the market, in parts, or never. DIM does not currently offer post-only, scheduled expiry or in-place limit-order edits. Cancel an existing order and wait for its confirmed outcome before placing a replacement.
+
+The amount is not a display preference: token mode submits a quantity, while USD mode first reserves estimated opening fees within your amount, then sizes the order from the remaining margin and leverage. **Max** uses your available balance, and the percentage buttons use that same balance. The quote shows the actual margin and fee separately; quantity increments can leave a small unused remainder. For `kBONK`, quantity is entered in BONK, but the limit price is per contract of 1,000 BONK. The server validates the venue's increments and returns the actual contract quantity in the quote.
+
+When your entered amount is below the minimum, the ticket shows the required total including fees at your selected leverage, or the minimum token quantity plus fees, after applying the market's quantity increments. For example, at a $71 HYPE limit with 0.01 HYPE increments and a $10 minimum order value, $1.32 at 8× rounds down to 0.14 HYPE ($9.94), below the minimum. The next valid size is 0.15 HYPE ($10.65), so with 9.5 bps opening fees the ticket displays a minimum total of $1.35 at 8×. The server independently checks the minimum before accepting any order.
+
+## Orders and positions
+
+**Open orders** sit below the market chart. **Wallet → Perps** also lists active orders and order history. A resting order is an instruction; it is not an open position. Confirmed fills create or add to the market's position. Adding in the same direction updates its aggregate size and entry price; an opposite-side limit order is reduce-only in DIM.
+
+Each card shows the total USD order value, submitted leverage, limit price and estimated margin directly. The estimate uses the saved order size, limit price and leverage; it excludes fees and is not a live report of funds reserved by the venue. Reduce-only orders do not display a new-margin estimate. Partial fills show their percentage and progress; exact quantities, average fill price and placement time are under the info button. Select **Cancel** to cancel its unfilled remainder. A fill can arrive while cancellation is in progress, so the row remains pending until the venue confirms what happened. Canceling an order does not close quantity that already filled: close or partially close that position separately.
+
+Order states include submitting, open, partially filled, cancel pending, filled, canceled and rejected. **Unconfirmed** means DIM cannot establish the outcome yet. **Check status** asks the venue again; it does not place a second order. An unavailable response must not be interpreted as a successful cancellation.
+
+Activity includes limit-order updates and links to the trade when the fill has been reflected in the position, or to wallet orders while it is still being processed. Position take-profit, stop-loss and liquidation events also appear in Activity.
+
+## Attached take profit and stop loss
+
+Entry TP/SL uses the exchange's native brackets and the entry's fixed size. It normally activates only after the entry fills completely. Ordinary partial fills have no active attached protection. Canceling a partially filled entry cancels its attached TP/SL too; set protection on the resulting position if needed.
+
+Position-level TP/SL is separate: it protects the whole current position and can be changed from that position's controls. Attached entry protection is not automatically protection for every other addition to the position. Trigger orders execute at market when triggered; the trigger price is not a guaranteed fill price.
+
+## REST contract
+
+The web converts its total USD budget into a margin cap using the SDK’s `perpMarginFromBudget` helper. The REST `marginMicros` field continues to mean margin excluding fees; token quantity is unchanged. Opposite-side reduce-only orders continue to size a reduction rather than a new spending budget.
+
+All these routes require the owner's bearer token. New placements require perps availability and the `enable-perp-limit-orders` flag. Existing-order reads, status checks and cancellation remain available when new placements are disabled. The `show-perp-limit-orders` flag controls discovery in the web trade box; both limit flags are seeded on for new installations, without overwriting existing settings.
+
+| Method | Path                                        | Purpose                                                                          |
+| ------ | ------------------------------------------- | -------------------------------------------------------------------------------- |
+| GET    | `/perps/limit-orders/market/:coin/settings` | Current leverage and margin mode                                                 |
+| POST   | `/perps/limit-orders/quote`                 | Advisory estimate; sends no order                                                |
+| POST   | `/perps/limit-orders`                       | Submit one durable instruction                                                   |
+| GET    | `/perps/limit-orders?status=active&cursor=` | Owner's orders; `history` selects terminal records; `nextCursor` pages back      |
+| GET    | `/perps/limit-orders/:id`                   | Saved order and synchronization status                                           |
+| POST   | `/perps/limit-orders/:id/check`             | Fresh venue reconciliation; throttled to six requests per minute                 |
+| POST   | `/perps/limit-orders/:id/cancel`            | Request cancellation and return its current state                                |
+| GET    | `/perps/limit-orders/venue-open`            | Read-only reconciliation view of venue orders not attributed to DIM instructions |
+
+The quote and submission share these fields:
+
+| Field                    | Format                                                                                    |
+| ------------------------ | ----------------------------------------------------------------------------------------- |
+| `coin`                   | Exact venue coin name, such as `BTC`                                                      |
+| `side`                   | `long` or `short`                                                                         |
+| `leverage`               | Whole number within the market's supported range                                          |
+| `limitPrice`             | Positive decimal string, per venue contract                                               |
+| `reduceOnly`             | Boolean; required for an opposite-side order against an existing position                 |
+| `marginMicros`           | Integer USDC minor-unit string, e.g. `"10000000"` for $10; provide this **or** `quantity` |
+| `quantity`               | Decimal string in displayed-token units; provide this **or** `marginMicros`               |
+| `takeProfit`, `stopLoss` | Optional positive decimal price strings for an entry                                      |
+
+Submission additionally requires `idempotencyKey` (16–128 letters, digits, `_` or `-`) and `acceptedReversalRisk` (true for non-reduce-only entries). Send `acceptedLeverageChange: true` only after the user accepts a leverage change affecting their open position. That field defaults to false. These acknowledgements do not bypass venue validation.
+
+The quote returns the normalized `limitPrice`, contract `size`, `estimatedNotional`, `estimatedMargin`, `estimatedFee`, `insufficient`, current leverage and margin mode, and whether leverage must change. Monetary estimates are integer USDC minor-unit strings. Order reads include `status`, quantities, requested TP/SL, child `protection` states, `tradeId` when linked, and `syncStatus` / `observedAt`. Freshness and execution status are separate: a cached open record is not a guarantee that it still rests at the venue.
+
+## JavaScript SDK and React hooks
+
+```typescript
+const request = {
+  coin: 'BTC',
+  side: 'long' as const,
+  leverage: 5,
+  limitPrice: '60000',
+  marginMicros: '10000000',
+  reduceOnly: false,
+  takeProfit: '66000',
+  stopLoss: '57000',
+};
+const quote = await sdk.perps.quoteLimitOrder(request);
+// Show the quote and obtain any required leverage-change acknowledgement first.
+// Generate once per user instruction; persist the key and inputs before submission.
+const instruction = {
+  ...request,
+  idempotencyKey: crypto.randomUUID(),
+  acceptedReversalRisk: true,
+  acceptedLeverageChange: false,
+};
+if (
+  !quote.insufficient &&
+  !(quote.leverageChangeRequired && quote.hasOpenPosition)
+) {
+  const result = await sdk.perps.placeLimitOrder(instruction);
+  const current = await sdk.perps.limitOrder(result.order.id);
+  // After an explicit user cancellation request for an open order:
+  // await sdk.perps.cancelLimitOrder(current.order.id);
+}
+const active = await sdk.perps.limitOrders(undefined, 'active');
+// A manual status refresh: await sdk.perps.checkLimitOrder(orderId);
+```
+
+Persist and reuse the same instruction and idempotency key if the request's outcome is uncertain. Do not generate a new key for a network retry. SDK commands coalesce concurrent identical requests and invalidate the shared order sessions after completion.
+
+React uses `useLimitOrders`, `useLimitOrderQuote`, `useLimitOrderMarketSettings` and `useLimitOrderCommands` (`place`, `cancel`, `check`). The SDK owns the shared active/history state and polling; components subscribe through hooks instead of creating their own fetch loops. The private sessions reset when authentication changes. Limit-order commands are available through REST, the JavaScript SDK and the MCP tools below.
+
+## Administration
+
+The admin dashboard's **Perps → Limit orders** view provides platform-wide order visibility, statuses, filters and reconciliation information. User perps views include that person's orders. Venue-only orders are diagnostic data, not an extra user-facing trading list. Perps warnings and notification-delivery monitoring support investigation of uncertain outcomes; they do not authorize placing or canceling a user's order.
+
+## Preview freshness and request handling
+
+The JavaScript SDK shares in-flight limit previews and leverage reads across consumers, independently of React. Leverage previews are cached for 15 seconds; identical quotes for 500 milliseconds. Account changes clear this private cache. Placement clears previews but does not automatically fetch leverage again.
+
+The API shares advisory account snapshots for 5 seconds and per-market leverage reads for 15 seconds, keyed by account, wallet and market. These bounded caches are local to each API process; the existing Redis venue budget still caps all instances together and reserves action capacity. Submission invalidates its advisory entries and reads fresh state. An estimate never authorizes an order.
+
+Busy read responses have a 5-second cooldown. The React hooks debounce quote edits and retry transient reads at 5, 10 and 20 seconds, then stop; changing inputs or leaving the screen cancels scheduled retries. Signed placements and cancellations are never automatically retried by this mechanism. Uncertain submissions keep their original idempotency key.
+
+The ticket briefly shows the returned outcome (placed, filled or partially filled), and the shared order list tracks subsequent changes. Raw provider error codes are not customer-facing copy.
+
+## MCP tools
+
+Use `dim_quote_perp_limit_order`, then `dim_place_perp_limit_order` with the same
+instruction and a stable `idempotencyKey`. `sizeUsd` is USD margin; alternatively
+pass `quantity` as a contract decimal string. `limitPrice`, `takeProfit` and
+`stopLoss` are decimal strings. `reduceOnly`, `acceptedReversalRisk` and
+`acceptedLeverageChange` are booleans; acknowledge only the risks authorized by
+the user. A marketable limit can fill immediately.
+
+Read with `dim_list_perp_limit_orders` or `dim_get_perp_limit_order`; reconcile
+with `dim_check_perp_limit_order`; request cancellation with
+`dim_cancel_perp_limit_order`. Pending or unknown is not confirmation of a fill
+or cancellation. Keep the same idempotency key after an uncertain submission.
+
+For a partial market close, `dim_reduce_perp { positionId, fractionBps: 7500 }`
+requests 75% of the current position. Venue lot rounding and partial fills can
+change the executed fraction; read the remaining position. `dim_close_perp`
+requests the entire remainder.

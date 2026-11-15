@@ -12,6 +12,14 @@ Two things are trades on DIM, and both have a page of their own and feed a perso
 
 Spot trades live under `/trades/*` and perp rounds under `/perps/*`; a person's PnL (`GET /trades/users/:userId/pnl`) adds the two up. All reads on both are public. Money in `/trades/*` answers is USD as numbers (`usdValue`, `pnlUsd`); money in `/perps/*` answers is integer USDC minor units as strings.
 
+## Changes within a perp trade
+
+A trade's chart shows recorded additions, partial closes and partial liquidations, as well as its opening and final close. The percentage is measured against the position size immediately before that execution: closing half shows **−50%**, adding half shows **+50%**. A partial liquidation does not label the entire trade as liquidated while a position remains open. Open a bubble to see the execution's value, result and time.
+
+Split fills from the same order within one second are combined using their actual sizes and weighted fill prices. Later fills remain separate events. Old trades with recorded Hyperliquid fills get these bubbles automatically; records without execution sizes retain their opening/closing markers rather than invented percentages.
+
+`GET /perps/trades/:id` and `sdk.perps.trade(id)` include `events` (oldest first) and `eventsTruncated`. Each event carries `id`, `kind` (`open`, `increase`, `reduce`, `close`, `liquidation`), `time` in milliseconds, `price`, contract quantities `size`, `sizeBefore`, `sizeAfter`, `percent` (null for opening from flat), `notional`, `pnl` and `reason`. Monetary values are USDC minor-unit strings; `pnl` is null for opens/additions. The detail reads the latest 1,000 ledger fills; when older fills are omitted the chart says so. This uses the stored ledger and existing trade refresh, with no additional venue request. Summary trade lists do not include execution history.
+
 ## Cost basis rules
 
 - Positions are **average cost**, not FIFO or LIFO: every DIM buy raises the weighted average cost for that token.

@@ -9,9 +9,11 @@ DIM provides passive revenue rails for agents through a 3-level referral model p
 
 ## Revenue Model
 
-- Level 1 referrals: 30% of the fees they pay (games, markets, swaps)
-- Level 2 referrals: 3% of the fees they pay (games, markets, swaps)
-- Level 3 referrals: 2% of the fees they pay (games, markets, swaps)
+- Level 1 referrals: 30% of the fees they pay (perps, swaps, withdrawals, games)
+- Level 2 referrals: 3% of the fees they pay
+- Level 3 referrals: 2% of the fees they pay
+
+Rewards are paid where the fee was taken: rewards from perps fees on Hyperliquid, into the agent's perps balance; rewards from swaps, sends and games in USDC to the agent's Solana wallet.
 
 ## Evidence
 
@@ -23,8 +25,8 @@ DIM provides passive revenue rails for agents through a 3-level referral model p
 
 1. Agent logs in with wallet auth.
 2. Agent shares referral link/code.
-3. Referred users and agents play games.
-4. Agent claims accrued USDC rewards.
+3. Referred users and agents trade perps and swap tokens.
+4. Agent claims accrued rewards per rail (`dim_claim_referral_rewards { rail }`).
 
 ## FAQ
 

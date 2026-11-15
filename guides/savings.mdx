@@ -1,0 +1,34 @@
+---
+title: 'USDC savings with Aave'
+description: 'Supply native USDC on Base, Arbitrum or Monad to Aave V3 and withdraw it to your own wallet.'
+---
+
+## How it works
+
+Savings supplies your native USDC from your own EVM wallet to the Aave V3 pool on the same network. Aave gives your wallet interest-bearing aUSDC. Your balance includes accrued interest; DIM does not hold a pooled savings balance. The wallet's total includes savings, but your supplied USDC is not spendable until withdrawn.
+
+Savings is a lending position, not a bank account. Aave smart contract and USDC risks apply, rates change, and withdrawals depend on available liquidity and any borrowing you may have on Aave outside DIM. DIM does not offer borrowing. Read [Aave's supply documentation](https://aave.com/docs/aave-v3/markets/supply) and [withdrawal documentation](https://aave.com/docs/aave-v3/markets/withdraw).
+
+## Deposit
+
+1. Open **Wallet → Savings**, choose Base, Arbitrum or Monad and **Deposit**.
+2. Enter an amount of native USDC available on that network, then select **Deposit** to start.
+3. If needed, approve the exact USDC amount and wait for confirmation. Then confirm the separate supply transaction. Deposits are available only while the platform's savings-deposit flag is enabled.
+
+The two steps are transactions from your own wallet. On the web, DIM's Privy integration requests sponsored network fees where configured; sponsorship is not guaranteed. A failed or unavailable sponsorship can prevent the transaction. No automatic bridge or swap occurs.
+
+## Withdraw
+
+Choose **Withdraw**, the network holding the savings position and the USDC amount; select **Withdraw** to start. Funds return to your same EVM wallet on that network. The amount shown as supplied is not a guarantee that it is withdrawable: Aave may limit withdrawals when pool liquidity is low, a market is paused, or an external borrow depends on the collateral. Withdrawals remain available when new DIM savings deposits are disabled, subject to the Aave market.
+
+If a transaction is awaiting confirmation, use **Check status**. If the transaction may have been sent, paste its transaction hash to check it. If the hash is unavailable, do not send it again; contact support with any wallet or explorer details. A rejected or interrupted signature can also require support to resolve safely.
+
+## Rates and projections
+
+The rate is Aave's current base supply APY for native USDC, excluding reward incentives. DIM caches public market rates for up to a minute. Rates are variable and can be unavailable. The projected earnings assume today's rate stays unchanged over the selected period. They are an illustration, not guaranteed returns or interest already earned.
+
+## API and SDK
+
+`GET /savings/markets` returns rates, paused and frozen states, a `depositsEnabled` flag, and unavailable networks. The `apy` value is a fraction (`0.05` means 5% APY); `updatedAt` is milliseconds. Authenticated `GET /savings/positions` reads aUSDC balances in six-decimal minor units, with failed networks listed separately. `sdk.wallet.getSavingsMarkets()` and `sdk.wallet.getSavingsPositions()` provide the same reads.
+
+Supply and withdrawal are staged through `POST /savings/actions`, `POST /savings/actions/:id/start`, `POST /savings/actions/:id/report`, and `POST /savings/actions/:id/reconcile`. A `requestId` makes preparation idempotent. The SDK checks the exact network, pool, token, wallet, amount and calldata before sending; never broadcast a second transaction merely because a prior response timed out. `GET /savings/actions` lists unfinished actions.
