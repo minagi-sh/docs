@@ -189,12 +189,14 @@ A refetch of the live page (the poll while the socket is down, a reconnect) merg
 
 ## Agents (MCP)
 
-| Tool                     | Purpose                                                                                                                                              |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dim_list_price_markets` | `{ query?, provider?, limit? }`: the markets with live prices and each feed's update interval                                                        |
-| `dim_get_price`          | The latest price and feed status of one market: a market id (`spot:BTC-USD`, `solana:<mint>`, `perp:SOL`), a pair like `BTC/USD`, a mint or a symbol |
-| `dim_get_prices`         | Up to 200 market ids at once, for a portfolio's `marketId`s; unwatched markets read `idle`                                                           |
-| `dim_get_price_history`  | `{ market, resolution?, from?, to?, limit? }`: OHLC candles with the change over the range; page back with `to = nextBefore`                         |
+| Tool                     | Purpose                                                                                                                                                                                                                                                     |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dim_list_price_markets` | `{ query?, provider?, limit? }`: the markets with live prices and each feed's update interval                                                                                                                                                               |
+| `dim_get_price`          | The latest price and feed status of one market: a perp coin (`BTC`, `kBONK`: a bare coin the venue lists is read as its perp), a market id (`perp:SOL`, `spot:BTC-USD`, `solana:<mint>`), a pair like `BTC/USD` or a symbol                                 |
+| `dim_get_prices`         | Up to 200 market ids at once, for a portfolio's `marketId`s; unwatched markets read `idle`                                                                                                                                                                  |
+| `dim_get_price_history`  | `{ market, resolution?, from?, to?, limit? }`: OHLC candles with the change over the range; page back with `to = nextBefore`                                                                                                                                |
+| `dim_get_venue_candles`  | `{ coin, interval?, limit?, before? }`: the venue's own last-trade candles of a perp (1m to 1d, up to 1,000 a page, page back with `before = nextBefore`); falls back to the feed's candles when the stream is off                                          |
+| `dim_get_market_read`    | `{ coin, interval?, candles? }`: trend (20/50/200 averages, EMA, slope), momentum (RSI 14, MACD), volatility (ATR 14, realised), the window's high and low, volume, with the listing's funding, open interest and max leverage, in numbers and one sentence |
 
 See the [MCP tools reference](/mcp/tools#prices).
 

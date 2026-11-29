@@ -41,7 +41,7 @@ The reference below is generated from the tool definitions the server registers,
 
 {/* TOOLS_START */}
 
-_104 tools, generated from `TOOL_DEFINITIONS` in `@dimcool/dim-agent-core` by `bun run generate:docs`. Do not edit between the markers._
+_106 tools, generated from `TOOL_DEFINITIONS` in `@dimcool/dim-agent-core` by `bun run generate:docs`. Do not edit between the markers._
 
 ## Session
 
@@ -745,7 +745,7 @@ Market data: markets, live prices and history.
 
 ### dim_list_price_markets
 
-List the markets with live prices on DIM: spot pairs (spot:BTC-USD, from Binance) and Solana tokens (solana:&lt;mint&gt;, from Jupiter), with each feed's update interval and whether it ticks fast enough for live charts (gamesEligible). Search by symbol, name or mint.
+The price-feed markets DIM watches. For perps use dim_list_perp_markets (the venue's coins, max leverage, funding, open interest); their feed ids are perp:&lt;COIN&gt;. This list also carries spot pairs (spot:BTC-USD) and Solana tokens (solana:&lt;mint&gt;) with each feed's update interval. Search by symbol, name or mint.
 
 | Parameter   | Type                                 | Required | Description                                        |
 | ----------- | ------------------------------------ | -------- | -------------------------------------------------- |
@@ -756,31 +756,52 @@ List the markets with live prices on DIM: spot pairs (spot:BTC-USD, from Binance
 
 ### dim_get_price
 
-The latest price of a market with its feed status (live / stale / offline / idle) and age. Accepts a market id (spot:BTC-USD, solana:&lt;mint&gt;), a pair like BTC/USD, a mint address or a symbol to search.
+The latest price of a market with its feed status (live / stale / offline / idle) and age. Pass a perp coin as the venue spells it (BTC, ETH, kBONK) or its feed id perp:&lt;COIN&gt;; a bare coin the venue lists is read as its perp. Spot pairs (spot:BTC-USD) and mints also work.
 
-| Parameter | Type   | Required | Description                                       |
-| --------- | ------ | -------- | ------------------------------------------------- |
-| `market`  | string | yes      | Market id, pair (BTC/USD), mint address or symbol |
+| Parameter | Type   | Required | Description                                                                                                       |
+| --------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `market`  | string | yes      | A perp coin (BTC, kBONK), a market id (perp:BTC, spot:BTC-USD, solana:&lt;mint&gt;), a pair (BTC/USD) or a symbol |
 
 ### dim_get_prices
 
-The latest cached price and feed status of many markets in one call (up to 200): a portfolio's marketIds, a watch list. Markets nobody watches read as idle with no price; dim_get_price starts a feed for one.
+The latest cached price and feed status of many markets in one call (up to 200): the perps you watch as perp:&lt;COIN&gt; ids, a portfolio's marketIds. Markets nobody watches read as idle with no price; dim_get_price starts a feed for one.
 
-| Parameter | Type   | Required | Description                                                                                       |
-| --------- | ------ | -------- | ------------------------------------------------------------------------------------------------- |
-| `markets` | string | yes      | Comma-separated market ids (spot:BTC-USD, solana:&lt;mint&gt;), pairs (BTC/USD) or mint addresses |
+| Parameter | Type   | Required | Description                                                                                                 |
+| --------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------- |
+| `markets` | string | yes      | Comma-separated market ids (perp:BTC, spot:BTC-USD, solana:&lt;mint&gt;), pairs (BTC/USD) or mint addresses |
 
 ### dim_get_price_history
 
-OHLC candles for a market at a resolution (1s to 1d), with the change over the range and high/low. Pages backwards: when hasMore is true, call again with `to` = nextBefore.
+OHLC candles from DIM's price feed for any market at a resolution (1s to 1d), with the change over the range and high/low; any window back in time, paging backwards (when hasMore is true, call again with `to` = nextBefore). For a perp pass its coin (BTC) or perp:&lt;COIN&gt;; dim_get_venue_candles gives the venue's own last-trade candles and dim_get_market_read a reading of them.
 
-| Parameter    | Type                                              | Required | Description                                                                             |
-| ------------ | ------------------------------------------------- | -------- | --------------------------------------------------------------------------------------- |
-| `market`     | string                                            | yes      | Market id, pair (BTC/USD), mint address or symbol                                       |
-| `resolution` | string: `1s`, `1m`, `5m`, `15m`, `1h`, `4h`, `1d` | no       | Candle size (default: 1h)                                                               |
-| `from`       | string                                            | no       | Range start: unix seconds or ISO date (optional)                                        |
-| `to`         | string                                            | no       | Range end (exclusive): unix seconds or ISO date; use nextBefore to page back (optional) |
-| `limit`      | number                                            | no       | Max candles (default: 100, max 500)                                                     |
+| Parameter    | Type                                              | Required | Description                                                                                                       |
+| ------------ | ------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `market`     | string                                            | yes      | A perp coin (BTC, kBONK), a market id (perp:BTC, spot:BTC-USD, solana:&lt;mint&gt;), a pair (BTC/USD) or a symbol |
+| `resolution` | string: `1s`, `1m`, `5m`, `15m`, `1h`, `4h`, `1d` | no       | Candle size (default: 1h)                                                                                         |
+| `from`       | string                                            | no       | Range start: unix seconds or ISO date (optional)                                                                  |
+| `to`         | string                                            | no       | Range end (exclusive): unix seconds or ISO date; use nextBefore to page back (optional)                           |
+| `limit`      | number                                            | no       | Max candles (default: 100, max 500)                                                                               |
+
+### dim_get_venue_candles
+
+The venue's own candles of a perp (last-trade basis, what the Pro chart draws), oldest first, with the change, high and low of the page: interval 1m, 5m, 15m, 1h, 4h or 1d, up to 1000 a page, paging back with `before` = nextBefore. Falls back to DIM's price-feed candles when the venue stream is off and says so in `source`. Read the candles before opening a position; dim_get_market_read turns them into trend, momentum, volatility and range.
+
+| Parameter  | Type                                        | Required | Description                                                                          |
+| ---------- | ------------------------------------------- | -------- | ------------------------------------------------------------------------------------ |
+| `coin`     | string                                      | yes      | The perp coin as the venue spells it (BTC, ETH, kBONK)                               |
+| `interval` | string: `1m`, `5m`, `15m`, `1h`, `4h`, `1d` | no       | Candle size (default: 1h)                                                            |
+| `limit`    | number                                      | no       | Candles per page (default: 120, max 1000)                                            |
+| `before`   | number                                      | no       | Page end, exclusive, in milliseconds: the nextBefore of the previous page (optional) |
+
+### dim_get_market_read
+
+A reading of a perp market from its recent candles, in numbers and one sentence: trend (20/50/200 averages, EMA 12/26, slope), momentum (RSI 14, MACD), volatility (ATR 14 as a percent of price, realised volatility, average candle range), the window's high and low with the distance to each, volume against its average; beside it the listing's mark, 24h change, funding rate, open interest and max leverage, and a note on how far a move liquidates at that leverage. Call it before sizing or placing a trade, at the candle size you trade on. Numbers, not advice.
+
+| Parameter  | Type                                        | Required | Description                                              |
+| ---------- | ------------------------------------------- | -------- | -------------------------------------------------------- |
+| `coin`     | string                                      | yes      | The perp coin as the venue spells it (BTC, ETH, kBONK)   |
+| `interval` | string: `1m`, `5m`, `15m`, `1h`, `4h`, `1d` | no       | Candle size the read is made on (default: 1h)            |
+| `candles`  | number                                      | no       | How many candles to read (default: 200, from 30 to 1000) |
 
 ## Posts
 
