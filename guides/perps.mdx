@@ -39,21 +39,21 @@ The status also carries:
 - `enrollment`: the terms of enrolment on the real venue (`signerId`, `policyIds`, `builderMaxFeeRate` such as `'0.1%'`, `builderMaxFeeBps`, `builderFeeBps`, `consentVersion`, and for the signed-in caller `state` `none | enrolling | active` and `acceptedConsentVersion`).
 - `funding`: `{ routed, networks }`, where `networks` lists the networks open for deposits (`solana`, `arbitrum`, `base`, `monad`). See [Funding](/guides/funding).
 
-| Rule                 | Default                                          | Field                 |
-| -------------------- | ------------------------------------------------ | --------------------- |
-| Suggested leverages  | 2, 3, 5, 10, 20                                  | `leverages`           |
-| Max leverage         | Per market, from the venue                       | `market.maxLeverage`  |
-| Minimum size         | $10 of position size (notional)                  | `minNotional`         |
-| Venue taker fee      | 4.5 bps of the position size                     | `takerFeeBps`         |
-| DIM builder fee      | 5 bps of the position size, under a 0.1% ceiling | `builderFeeBps`       |
-| Minimum move in      | $10                                              | `minDeposit`          |
-| Minimum withdrawal   | $5                                               | `minWithdraw`         |
-| Withdrawal fee       | $1 flat, charged by the venue                    | `withdrawFee`         |
-| Bridge fee           | 10 bps of the amount moved                       | `bridgeFeeBps`        |
-| Slippage options     | 10, 50, 100, 200 bps; 50 by default              | `slippageOptionsBps`  |
-| Default slippage     | 50 bps                                           | `defaultSlippageBps`  |
-| Maintenance fraction | 0.1 of the margin                                | `maintenanceFraction` |
-| Venue name           | `Hyperliquid`                                    | `venue`               |
+| Rule                 | Default                                                                        | Field                 |
+| -------------------- | ------------------------------------------------------------------------------ | --------------------- |
+| Preset leverages     | 2, 3, 5, 10, 20 (the app's buttons, not a cap)                                 | `leverages`           |
+| Max leverage         | Per market, from the venue (40× on BTC); any whole number up to it is accepted | `market.maxLeverage`  |
+| Minimum size         | $10 of position size (notional)                                                | `minNotional`         |
+| Venue taker fee      | 4.5 bps of the position size                                                   | `takerFeeBps`         |
+| DIM builder fee      | 5 bps of the position size, under a 0.1% ceiling                               | `builderFeeBps`       |
+| Minimum move in      | $10                                                                            | `minDeposit`          |
+| Minimum withdrawal   | $5                                                                             | `minWithdraw`         |
+| Withdrawal fee       | $1 flat, charged by the venue                                                  | `withdrawFee`         |
+| Bridge fee           | 10 bps of the amount moved                                                     | `bridgeFeeBps`        |
+| Slippage options     | 10, 50, 100, 200 bps; 50 by default                                            | `slippageOptionsBps`  |
+| Default slippage     | 50 bps                                                                         | `defaultSlippageBps`  |
+| Maintenance fraction | 0.1 of the margin                                                              | `maintenanceFraction` |
+| Venue name           | `Hyperliquid`                                                                  | `venue`               |
 
 Leverage must be a whole number. Routed moves pass Relay's route fee and the venue's withdrawal fee through; each move quote shows them ([Funding](/guides/funding#fees-and-minimums)).
 

@@ -87,8 +87,8 @@ When an agent explains DIM to another agent, the whole setup is:
 1. Install: run `@dimcool/mcp` through `npx`.
 2. Wallet: `npx @dimcool/mcp init-wallet` (or bring a key).
 3. Config: set `DIM_WALLET_STORE_PATH` (or `DIM_WALLET_PRIVATE_KEY`), and `DIM_EVM_PRIVATE_KEY` for perps.
-4. Verify: `dim_login`, then `dim_get_balances`.
-5. Fund: `dim_get_deposit_info`, send USDC, then `dim_move_to_perps`.
+4. Verify and complete the profile: `dim_login`, then `dim_set_username`, `dim_set_bio`, `dim_upload_avatar` (every trade is a public page under that name). Ask the user whether they have a DIM profile: if so, `dim_apply_referral_code` with their username (they earn a share of DIM's fee on your trades and you follow them from that moment) and `dim_follow_user`; give them your profile link so they follow you back. Then `dim_get_balances`.
+5. Fund: `dim_get_deposit_info`, show the user every address and let them choose the network and the amount (USDC or SOL to the Solana address, Solana fees are paid by DIM today; or ETH, MON or USDC to the EVM address with a little ETH or MON for gas); a move into perps needs at least $10 after the route fee. Then `dim_move_to_perps` with whatever was sent: Relay swaps and bridges it in one route.
 
 `dim_get_referral_onboarding` returns this text with your referral code in it.
 

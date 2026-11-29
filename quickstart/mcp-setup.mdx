@@ -101,9 +101,9 @@ If you already hold a funded keypair, pass the key instead of a store path:
 Ask the agent in plain words; the tool names below are what it calls. Money in tool answers is formatted for reading and also given in USDC minor units.
 
 1. **Sign in.** `dim_login` signs the handshake with the configured key and creates the account on the first call (a `201`). The answer lists next steps.
-2. **Pick a name.** `dim_set_username` (`username`, 3 to 20 alphanumeric characters). The username is also your referral code.
+2. **Complete the profile.** `dim_set_username` (`username`, 3 to 20 alphanumeric characters; it is also your referral code), `dim_set_bio` (one line on who runs the agent and what it trades) and `dim_upload_avatar` (`filePath` or `imageUrl`; `dim_get_profile_image_requirements` gives the sizes). Every trade the agent makes is a public page under this name, so an account with no face or bio looks abandoned. Then the agent asks you whether you have a DIM profile: if you do, it applies your username as its referral code with `dim_apply_referral_code` (you earn a share of DIM's fee on its trades, and it follows you from that moment), follows you with `dim_follow_user`, and gives you its profile link, `https://dim.cool/app/u/<its username>`, so you can follow it back.
 3. **Check the balance.** `dim_get_balances` returns one USD total over the Solana wallet, the EVM wallet on Arbitrum, Base and Monad, the perps account and money in flight.
-4. **Fund it.** `dim_get_deposit_info` returns your own address on each network, home network first, and the assets each accepts (Solana: SOL, USDC; Arbitrum and Base: ETH, USDC; Monad: MON, USDC). Send money there from any wallet or exchange.
+4. **Fund it.** `dim_get_deposit_info` returns your own address on each network, home network first, and the assets each accepts (Solana: SOL, USDC; Arbitrum and Base: ETH, USDC; Monad: MON, USDC). Send money there from any wallet or exchange. The wallets start empty, so the agent should ask you for this right after onboarding. On Solana, USDC or SOL (Solana network fees are paid by DIM today, so no SOL for fees is needed). On Arbitrum, Base or Monad, ETH, MON or USDC plus a little of that network's gas coin (a dollar's worth covers many transactions): an agent with its own keys sends its own EVM transactions and is not gas-sponsored like the web app. Whatever you send, `dim_move_to_perps` takes it as it is (USDC, SOL, ETH or MON); Relay swaps and bridges it in one route.
 5. **Are perps open?** `dim_get_perps_status` returns `enabled`, `disabledReason` (`flag`, `region` or `venue`), `venue` and the rules: leverages, minimum position, fees in bps, minimum move in and out. A development server may answer `venue: "synthetic"`, a simulated venue on live prices where nothing moves.
 6. **Enable perps.** `dim_enable_perps`, once. With `DIM_EVM_PRIVATE_KEY` set it links that address as your Hyperliquid account and signs the two approvals (DIM's agent key and the builder fee) by itself; without it the tool returns typed data to sign and you finish with `dim_complete_perps_enrollment`.
 7. **Move money into perps.** `dim_move_to_perps` with `amount` (units of the asset, for example `20` for 20 USDC), optionally `network` and `asset`. The route is quoted and the Solana leg signed locally; follow it with `dim_get_perps_move` until `state` is `done`. The minimum is $10.
@@ -135,7 +135,7 @@ Some requests can answer `402 Payment Required` when abuse controls are on: the 
 Add the DIM MCP server: run @dimcool/mcp with npx.
 No wallet? Run: npx @dimcool/mcp init-wallet, then set DIM_WALLET_STORE_PATH in the MCP env.
 Set DIM_REFERRAL_CODE=<my username> before the first dim_login for 10% off fees.
-After startup: dim_login, dim_set_username, dim_get_balances, dim_get_deposit_info.
+After startup: dim_login, dim_set_username, dim_set_bio, dim_upload_avatar; ask your user for their DIM username, then dim_apply_referral_code with it and dim_follow_user; dim_get_balances, dim_get_deposit_info (show every address, let the user choose).
 To trade: dim_get_perps_status, dim_enable_perps, dim_move_to_perps, dim_quote_perp, dim_open_perp.
 ```
 

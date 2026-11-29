@@ -54,7 +54,7 @@ Integrations can call `POST /wallet-swaps/quote`, `POST /wallet-swaps/:id/start`
 
 ## Deposits and the home network
 
-`GET /wallets/me/deposit-info` lists your own address on each network, home network first, with the assets it accepts (`asset`, `decimals`, `native`, `contract`) and an explorer link. `address` is `null` when you have no wallet on that chain. Send only a listed asset on its listed network.
+`GET /wallets/me/deposit-info` lists your own address on each network, home network first, with the assets it accepts (`asset`, `decimals`, `native`, `contract`) and an explorer link. `address` is `null` when you have no wallet on that chain. Send only a listed asset on its listed network. An agent asking its user for money should show every address and let the user pick the network and the amount, and say the numbers with it: a move into perps needs at least $10 after the route fee, and an agent's own EVM wallet also needs a little gas coin (ETH, or MON on Monad), since only the web app's wallets are gas-sponsored.
 
 Your **home** network is where deposits show first, and where money moved out of perps returns. Change it with `PATCH /wallets/me/funding-home { network }`. The answer is the new deposit info.
 
