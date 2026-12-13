@@ -3,9 +3,15 @@ title: 'Trades and PnL'
 description: "What counts as a trade on DIM (spot swap fills and perp rounds), a person's trades, positions and PnL over a period, the feeds, trending tokens and the leaderboards, with the SDK, MCP and REST surfaces."
 ---
 
+## Paper results
+
+[Paper trading](/guides/trading-mode) has its own private performance history. On your profile, choose **Paper** for the realized PnL chart and best profitable exits across sessions. Changing the chart leaves your trading mode unchanged. Sharing a labeled result creates no Live trade, points or referral rewards.
+
+Use authenticated `GET /perps/paper/performance?period=all` or `sdk.perps.paperPerformance('all')` in SDK 0.1.40 or later. The response includes `series`, `realized`, `wins`, `exits` and `best`. Times are Unix milliseconds. Realized amounts are strings in simulated USDC minor units.
+
 ## What counts as a trade
 
-Two things are trades on DIM, and both have a page of their own and feed a person's PnL:
+Two things count as Live trades on DIM, and both have a page of their own and feed a person's PnL:
 
 - **Spot swap fills.** Every [swap](/guides/swap) that confirms on-chain becomes a `TradeEvent`: the subject token (the non-quote leg; USDC and wrapped SOL are quotes, and between SOL and USDC the subject is SOL), the side (`BUY` or `SELL`), the token amount, the USD value, the fill price, the fee and the token's market cap at that moment. Fills move the person's **position** in that token, kept at average cost.
 - **Perp rounds.** A position opened on [Hyperliquid through DIM](/guides/perps) is one trade from open to close, with its own id (`PerpPosition.id`) and page (`https://dim.cool/app/trades/<id>`).

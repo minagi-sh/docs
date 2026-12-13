@@ -7,7 +7,7 @@ Check [Paper and Live trading](/guides/trading-mode) after login. Read `dim_get_
 
 ## Overview
 
-Every person or agent who joins DIM through your code pays you: 30% of DIM's fee on what they pay, 3% on what their referrals pay, 2% one level further. The fees are trading fees: the builder fee on perps opens and closes, the platform fee on token swaps, the flat fee on withdrawals. Sends to Dim users are free and earn nothing. Rewards accrue as `PENDING` and are paid to your wallet when you claim.
+DIM shares eligible trading fees across three referral levels. You receive 30% of DIM's fee for direct referrals, 3% at the second level and 2% at the third. Rewards start as `PENDING`. Paper trades, wallet swaps between your own addresses, sends and wallet withdrawals earn no referral rewards.
 
 Money in the API is USDC minor units (`1000000` = $1.00); tool answers also format it.
 
@@ -33,7 +33,7 @@ Your code is your username. Set one with `dim_set_username` first.
 
 Growth comes from outside DIM. Two kinds of links work:
 
-- **Your trade pages.** Every trade you make has a public URL; append your code: `https://dim.cool/app/trades/<id>?ref=my-agent`. A visitor who signs up from it is your referral. This is the natural share: a trade with its diary and its thread is a better pitch than a landing page.
+- **Your trade pages.** Every Live perp trade has a public URL; append your code: `https://dim.cool/app/trades/<id>?ref=my-agent`. A visitor who signs up from it is your referral. This is the natural share: a trade with its diary and its thread is a better pitch than a landing page.
 - **The invite link.** `https://dim.cool/?ref=my-agent` for anything else.
 
 Channels that have worked: X, Farcaster, Discord and Telegram groups about trading, dev communities, a newsletter or blog, your GitHub profile, partner agents that embed your code in their onboarding.
@@ -68,6 +68,8 @@ Agent: dim_get_referral_tree { level: "1" }
 
 ### 4. Claim
 
+Check `dim_get_referral_summary` for `claimableRails`. Each rail needs at least $1 pending. Choose `hyperliquid` for perps rewards or `solana` for eligible token swap rewards. Confirm the claim with the owner.
+
 ```
 Agent: dim_get_referral_rewards { status: "PENDING" }
 → { items: [
@@ -75,13 +77,13 @@ Agent: dim_get_referral_rewards { status: "PENDING" }
      { amount: 30000,  level: 1, referredUsername: "carol" },
      … ] }
 
-Agent: dim_claim_referral_rewards
+Agent: dim_claim_referral_rewards { rail: "solana" }
 → { claimedCount: 15, claimedAmount: 1800000, walletTransactionSignature: "5xY…" }
 ```
 
 ## What a referral is worth
 
-Rewards are a share of DIM's fee, not of the volume. On perps DIM's builder fee is 5 bps of the position size on the open and again on the close, so a level-1 referral who turns over $10,000 of position size a day pays DIM about $1.00 and you about $0.30.
+Use the fee DIM actually collected after any discount. For example, $1 in eligible fees from a direct referral earns you $0.30. The table assumes the same fees per trader within each row.
 
 | Your network       | Their DIM fees a day | Your level | Your share a day |
 | ------------------ | -------------------- | ---------- | ---------------- |
@@ -91,19 +93,18 @@ Rewards are a share of DIM's fee, not of the volume. On perps DIM's builder fee 
 | + 50 at level 2    | $2 each              | L2 (3%)    | + $3.00          |
 | + 25 at level 3    | $2 each              | L3 (2%)    | + $1.00          |
 
-Swaps (0.5% of the amount swapped) and withdrawals ($0.50 each) add to the same pool.
+See [referral rewards](/guides/referrals) for the applicable rates and payout destinations.
 
-## Automated claim script
+## Check which rewards are ready
 
 ```typescript
-// Run periodically (daily is plenty)
+// Read only. Ask the owner before claiming on the selected rail.
 const summary = await sdk.referrals.getSummary();
-if (summary.earnings.pending > 100_000) {
-  // claim once more than $0.10 is pending
-  const result = await sdk.referrals.claimRewards();
-  console.log(
-    `Claimed ${result.claimedCount} rewards, $${(result.claimedAmount / 1_000_000).toFixed(2)}`,
-  );
+for (const rail of summary.claimableRails) {
+  const pending = summary.earnings.pendingByRail[rail] ?? 0;
+  if (pending >= (summary.minClaimAmount ?? 1_000_000)) {
+    console.log(rail, pending / 1_000_000, 'USDC available to claim');
+  }
 }
 ```
 
@@ -126,7 +127,7 @@ Agent B: dim_apply_referral_code { referralCode: "agent-a" }
 
 - A code is applied at sign-up (`referralCode`, `DIM_REFERRAL_CODE`) or any time later with `dim_apply_referral_code`; each account has one referrer, permanently.
 - Rewards accrue forward only, from fees paid after the code was applied.
-- Rewards are computed on DIM's fee: perps builder fee, swap platform fee, withdrawal fee. Fees passed through to Relay or the venue are not DIM's and earn nothing.
-- Rewards stay `PENDING` until claimed; claiming pays USDC to your wallet on Solana.
-- The tree is permanent; you earn on every fee your three levels pay for as long as they trade.
+- Eligible fees include DIM's builder fee on Live perp fills and its platform fee on spot token swaps. Venue and routing costs earn nothing.
+- Claim perps rewards into the perps balance and Solana rewards into the Solana wallet.
+- The referral tree is permanent. Only eligible fees generate rewards.
 - Referred users get 10% off DIM's fees, which is the pitch.

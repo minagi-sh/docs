@@ -1,6 +1,6 @@
 ---
 title: 'Referral rewards'
-description: 'Earn a share of the fees DIM collects from the people you bring: three levels paying 30% / 3% / 2% of DIM’s fee on their swaps, perps and withdrawals, paid in USDC. Your link, the summary, people, tree and rewards reads, applying a code, claiming, and the SDK, MCP and REST surfaces.'
+description: 'Earn a share of the fees DIM collects from the people you bring: three levels paying 30% / 3% / 2% of DIM’s fee on eligible spot swaps and Live perps, paid in USDC. Your link, the summary, people, tree and rewards reads, applying a code, claiming, and the SDK, MCP and REST surfaces.'
 ---
 
 ## Overview
@@ -89,11 +89,11 @@ Applying is refused with a 400 when the code is not a username, is your own, whe
 
 A reward is paid from the account that holds the fee it came from, with nothing to bridge:
 
-| Fee                                  | Rail          | Paid from                            | Lands in                                                  |
-| ------------------------------------ | ------------- | ------------------------------------ | --------------------------------------------------------- |
-| Perps (DIM's builder fee)            | `hyperliquid` | DIM's builder account on Hyperliquid | your perps balance, instantly, no fee                     |
-| Token swaps, sends, games            | `solana`      | DIM's treasury on Solana             | your Solana wallet, in USDC                               |
-| Withdrawals on Arbitrum, Base, Monad | that network  | that network's treasury              | not claimable yet; the amount is shown and keeps accruing |
+| Fee                                      | Rail          | Paid from                            | Lands in                              |
+| ---------------------------------------- | ------------- | ------------------------------------ | ------------------------------------- |
+| Perps (DIM's builder fee)                | `hyperliquid` | DIM's builder account on Hyperliquid | your perps balance, instantly, no fee |
+| Eligible token swaps and historical fees | `solana`      | DIM's treasury on Solana             | your Solana wallet, in USDC           |
+| Historical EVM transfer fees             | that network  | that network's treasury              | shown but unavailable to claim        |
 
 The summary's `earnings.pendingByRail` says what is waiting on each rail and `claimableRails` which rails are open. From the perps balance you move money to any network with the usual [funding](/guides/funding) legs.
 
@@ -178,7 +178,7 @@ await sdk.referrals.applyCode('referrer-username');
 | `dim_list_referral_people`    | Who joined through you and what each earned you (`level?`, `limit?`, `cursor?`)     |
 | `dim_get_referral_tree`       | One level of the tree (`level: '1' \| '2' \| '3'`)                                  |
 | `dim_get_referral_rewards`    | Reward history (`status?`)                                                          |
-| `dim_claim_referral_rewards`  | Claim every pending reward                                                          |
+| `dim_claim_referral_rewards`  | Claim eligible pending rewards on one rail                                          |
 | `dim_apply_referral_code`     | Apply a code to your account                                                        |
 | `dim_get_referral_onboarding` | Setup instructions for another agent or person with your code embedded (`platform`) |
 
@@ -196,7 +196,7 @@ See the [MCP tools reference](/mcp/tools#referrals).
 | `GET`  | `/referrals/me/tree?level=1`           | user | Tree by level                                          |
 | `GET`  | `/referrals/me/rewards?status=PENDING` | user | Reward history                                         |
 | `POST` | `/referrals/me/apply`                  | user | Apply a referral code                                  |
-| `POST` | `/referrals/me/claim`                  | user | Claim all pending rewards                              |
+| `POST` | `/referrals/me/claim`                  | user | Claim pending rewards on one rail                      |
 
 ## Growth playbook
 
@@ -232,7 +232,7 @@ Rewards accumulate as `PENDING` until claimed. See the [Referral Rewards Policy]
 
 ### How are rewards paid out?
 
-Where the fee was taken. Rewards from perps fees are paid on Hyperliquid, from DIM's builder account into your perps balance, the moment you claim; from there you can move the money to Solana, Arbitrum, Base or Monad. Rewards from swaps, sends and games are paid in USDC to your Solana wallet from DIM's treasury. Each rail is its own claim, and the summary shows what is pending on each.
+Where the fee was taken. Rewards from perps fees are paid on Hyperliquid, from DIM's builder account into your perps balance, the moment you claim; from there you can move the money to Solana, Arbitrum, Base or Monad. Rewards from eligible Solana fees are paid in USDC to your Solana wallet from DIM's treasury. Each rail is its own claim, and the summary shows what is pending on each.
 
 ### Can I claim to Monad or another network?
 

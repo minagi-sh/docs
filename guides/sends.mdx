@@ -3,6 +3,14 @@ title: 'Sends and withdrawals'
 description: 'Send any token you hold to a DIM user for free, or withdraw it to an address without a DIM fee, from your Solana wallet or your EVM wallet on Arbitrum, Base and Monad. The prepare, sign and submit flow, the fee rule, wallet activity, and the SDK, MCP and REST surfaces.'
 ---
 
+## Choose the destination network
+
+A direct transfer stays on its source network. For example, if USDC is on Arbitrum One, select **Arbitrum One** for USDC at the receiving wallet or exchange and use the deposit address it shows for that network. Verify the supported asset, network, address and minimum deposit before sending. A Solana USDC address cannot receive an Arbitrum transfer.
+
+If the recipient needs Solana USDC, first [bridge to your own Solana wallet](/guides/funding#swapping-between-wallets), wait for settlement and verify the balance there. For a perps withdrawal already in progress, run `dim_diagnose_funding` with its original `transferId` and reconcile any prior sends before resuming that move. Never start a second transfer against the same funds.
+
+Wallet transfers spend real assets even while your trading ticket shows **Paper**. Paper balances cannot be withdrawn. A new wallet bridge requires [Live mode](/guides/trading-mode).
+
 ## The rule
 
 A transfer leaves from any of your wallets, on any of the four networks, in any token you hold there. The API decides what kind of transfer it is from the recipient:
@@ -15,9 +23,9 @@ A transfer leaves from any of your wallets, on any of the four networks, in any 
 
 Minimums: a send starts at **$0.05** of value (5 cents of USDC, 0.001 SOL, or $0.05 worth of another priced token); a withdrawal starts at **$1.00**.
 
-Withdrawals carry no DIM fee since 15 November 2026: a withdrawal is one transfer of the whole amount, and the answer's `fee`, `feeToken` and `feeUsdMinor` are `0` / `null`. (From 2 to 15 November 2026 a flat $0.50 was taken, in USDC on the network when held, else in the asset; `fee-unpayable` remains in the error list for clients that still map it.) Withdrawals still start at $1.00. A send records no fee either.
+A direct wallet withdrawal transfers the whole amount. DIM returns `fee: 0`, `feeToken: null` and `feeUsdMinor: 0`. Network gas, bridge costs and the perps venue's withdrawal fee are separate.
 
-Money in the API is integer base units: USDC minor units (6 decimals), lamports, wei, or the token's own decimals. `feeUsdMinor` is always the fee in USDC minor units (`500000` = $0.50), whatever asset it was taken in.
+Enter API amounts in integer base units. For example, `1000000` is one USDC. MCP's `dim_send_usdc` takes the amount in dollars.
 
 ## Assets
 
@@ -114,7 +122,7 @@ const out = await sdk.wallet.send('0xabc…', 5_000_000, {
   network: 'base',
   asset: 'USDC',
 });
-// out.kind: 'withdraw', out.fee: 500000, out.feeToken: 'USDC', out.totalAmount: 5_500_000
+// out.kind: 'withdraw', out.fee: 0, out.feeToken: null, out.totalAmount: 5_000_000
 
 // Step by step, to sign elsewhere
 const prepared = await sdk.wallet.prepareTransfer(

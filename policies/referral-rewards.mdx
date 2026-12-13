@@ -5,7 +5,7 @@ description: 'Policy on referral reward creation, claiming, and expiration.'
 
 ## How Rewards Are Created
 
-Referral rewards are created automatically when a referred user pays a **trading fee** to DIM: the fee on a **token swap**, DIM's **builder fee on a perps fill**, or the fee on a **withdrawal** to an outside address. Each reward is created with a **PENDING** status and linked to the fee collection that triggered it (`source`: `SWAP`, `PERP` or `TRANSFER`). Every fee is valued in USDC when it is collected, so rewards are always paid in USDC whatever token was swapped or withdrawn.
+DIM creates a **PENDING** reward when a referred user pays an eligible spot swap fee or DIM's builder fee on a Live perp fill. Rewards are valued in USDC. Older records may include `TRANSFER` rewards from past withdrawal fees. Wallet sends and withdrawals now carry no DIM fee. Paper trading and wallet swaps between your own addresses earn no referral rewards.
 
 Reward amounts are a share of **DIM's fee**, never of the trade itself, at the [referral rates](/guides/referrals#the-rules):
 
@@ -17,7 +17,7 @@ A share that rounds to less than one minor unit of USDC creates no reward. Fees 
 
 ## Claiming Rewards
 
-Pending rewards can be claimed at any time:
+You can claim when the chosen rail has at least $1 in pending rewards. Check `claimableRails`, `earnings.pendingByRail` and `minClaimAmount` in the [referral summary](/guides/referrals). Amounts on different rails count separately.
 
 - **MCP**: `dim_claim_referral_rewards`
 - **SDK**: `await sdk.referrals.claimRewards(rail)`
