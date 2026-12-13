@@ -220,7 +220,9 @@ Signup is open. New accounts start in Paper. Check `GET /perps/paper` for the cu
 
 Authenticated calls use the signed-in account. Amounts are integer microdollars encoded as strings. Each write except sharing requires the latest numeric `revision`. Refresh the account on a conflict before deciding whether to retry.
 
-- `GET /perps/paper` returns mode, approval, request status, revision, session, available funds, open positions and up to 30 closed results.
+- `GET /perps/paper` returns mode, approval, request status, revision, session, available funds, open positions and up to 30 closed results. The owner-only `xCredit` boolean records whether the one-time $5,000 virtual X credit has been claimed. It remains true after a reset or unlink.
+
+- `POST /whitelist/me/sync` accepts a Privy `identityToken` for the signed-in wallet. A verified X link can add $5,000 in practice funds once per DIM account and X identity. Read `GET /perps/paper` again for the updated balance. No Live request is created during open signup.
 - `GET /perps/paper/performance?period=all` returns the authenticated owner's realized results across sessions. Periods are `24h`, `7d`, `30d` and `all` (default). The response includes `asOf`, `exits`, `wins`, `realized`, up to 120 cumulative `series` points and the three highest profitable exits in `best`. Each partial exit counts separately. Times in the series and `asOf` use Unix milliseconds. Realized amounts are integer microdollar strings.
 - `POST /perps/paper/mode` accepts an `action` of `request`, `paper` or `live`. Approval alone leaves the user in Paper.
 - `POST /perps/paper/orders` accepts `coin`, `side`, `margin` and `leverage`, plus optional `limitPrice`, `takeProfit` and `stopLoss` prices. Requires a fresh mark. Unfilled limits reserve margin and appear separately in `pendingOrders`. They fill at the limit on the next observed crossing. A marketable limit can improve on the limit.
