@@ -77,7 +77,7 @@ The Solana payloads are standard base64 legacy transactions; the EVM payloads ar
    → signature (base58, base64 or base64url are all accepted)
 
 4. dim_complete_login({ address: "7xKXtg…", signature })
-   → { userId, username, walletAddress, nextSteps }
+   → { userId, username, walletAddress, tradingMode, nextSteps }
 ```
 
 The handshake lives two minutes; sign within that window.

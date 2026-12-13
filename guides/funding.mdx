@@ -44,6 +44,41 @@ Monad's gas token is MON, not ETH. The EVM address is the same on Arbitrum, Base
 
 ## Swapping between wallets
 
+A wallet swap uses your own linked addresses. Both a quote and a new signing step require [Live approval and selection](/guides/trading-mode). The perps deposit minimum applies only to moves into perps.
+
+### Bridge ETH from Base to Arbitrum
+
+1. Check `dim_get_trading_mode` and `dim_get_deposit_info`. For a pending withdrawal, first run `dim_diagnose_funding` with its original `transferId`. Check the signer, ETH on each network and prior broadcasts. Base ETH cannot pay Arbitrum gas.
+2. Check recent wallet swaps with `dim_get_wallet_swap` without arguments. In MCP 0.1.40 or later, pass the example below to `dim_quote_wallet_swap`. It requests an estimate for 0.001 ETH. Check the actual balance and reserve enough for Base gas.
+3. Review the expected arrival, minimum output, fees and expiry. Stop on a preview, an expired quote, an unavailable route or insufficient gas. Require `executionAvailable: true` and `indicativeOnly: false`. Get the owner's separate approval and verify an external wallet is ready to sign and broadcast before reserving a step.
+4. Call `dim_prepare_wallet_swap` with the approved `quoteId`, `step: 0` and `confirmed: true`. Verify the owner, amount, recipient, source chain, contract, calldata, fees and gas in the wallet. MCP hands off an unsigned transaction even if its local EVM key matches. The local `review-bridge` command only handles supported perps withdrawals.
+5. After the wallet broadcasts, call `dim_report_wallet_swap` with that same `quoteId`, `step` and existing EVM `hash`. For a Solana source, supply the existing `signature` instead. Check `dim_get_wallet_swap` with the ID. If an approval completed and the swap is `READY`, review the next `signingStep` with the owner before preparing it. If a submission is uncertain, reconcile the original hash. Never resend to retry reporting.
+6. Verify settlement and the destination balance. Recheck `dim_diagnose_funding` on the original withdrawal before resuming it. The swap quote ID and perps transfer ID identify different operations.
+
+```json
+{
+  "fromNetwork": "base",
+  "fromAsset": "ETH",
+  "toNetwork": "arbitrum",
+  "toAsset": "ETH",
+  "amountTokens": "0.001"
+}
+```
+
+With the SDK or REST API, use an integer string in base units. This requests only a quote.
+
+```typescript
+const quote = await sdk.wallet.quoteWalletSwap({
+  from: { network: 'base', asset: 'ETH' },
+  to: { network: 'arbitrum', asset: 'ETH' },
+  amount: '1000000000000000',
+});
+```
+
+### Wallet activity
+
+For USDC input, the local agent checks its configured daily spend limit before preparing a step. It counts the USDC amount when handing off the unsigned spend, even if you later decline to sign. A standalone token approval and reporting an existing transaction do not count again. This local counter does not value native tokens like ETH.
+
 Trade can convert the supported native token and USDC or bridge them between the four networks above. The destination is always your own wallet. The review shows the approximate amount arriving and minimum output; bridge and swap fees apply. Relay wallet-swap and bridge fees are DIM revenue and do not create referral rewards. Funding perps remains a separate, fee-free DIM flow.
 
 Wallet activity lets you reopen a move to see its progress. Never submit a second transaction while the first is unresolved. Relay may return less than the original amount on a refund. In-flight wallet swaps are not yet included in the unified balance's `moving` figure.
@@ -235,8 +270,9 @@ To sign somewhere else, call `sdk.perps.moveIn(...)`, sign `transfer.sign`, then
 | `dim_set_funding_home`            | `{ network }`                                                                                         |
 | `dim_quote_perps_move`            | `{ direction, amount?, amountUsd?, network?, asset? }`                                                |
 | `dim_move_to_perps`               | `{ amount?, amountUsd?, network?, asset?, idempotencyKey? }`: amounts in units of the asset (0.5 SOL) |
-| `dim_withdraw_from_perps`         | `{ amountUsd, idempotencyKey? }`: to home                                                             |
-| `dim_get_perps_move`              | `{ transferId }`: state and each step as a readable line                                              |
+| `dim_diagnose_funding`            | `{ transferId? }` checks a withdrawal and account readiness                                           |
+| `dim_withdraw_from_perps`         | `{ amountUsd, idempotencyKey?, confirmBridgeSender? }` to home                                        |
+| `dim_get_perps_move`              | `{ transferId? }` lists recent moves without an ID or shows the steps for one ID                      |
 | `dim_submit_perps_move_signature` | `{ transferId, legIndex, signedTransaction?, signature?, txHashes?, typedDataSignature? }`            |
 | `dim_resume_perps_move`           | `{ transferId }`                                                                                      |
 
@@ -253,14 +289,36 @@ local MCP package signs the returned EIP-712 payload locally. Without that key,
 submit `typedDataSignature` through `dim_submit_perps_move_signature`.
 The delegated trading key cannot withdraw, and no owner key is sent to DIM.
 
-Follow `dim_get_perps_move` until `done`. If home is another network, the next
-step returns Arbitrum EVM transactions in `unsignedTx`. Send them from the owner's
-wallet in order, paying Arbitrum gas, and report their hashes through
-`dim_submit_perps_move_signature`. A configured owner key alone does not configure
-an EVM transaction sender. Expired bridge steps can be resumed when the tracker
-says `canResume`; an uncertain venue withdrawal must be observed, never replaced
-with a second withdrawal.
+Call `dim_get_perps_move {}` to find a lost transfer ID. Pass the ID to inspect
+the current step. For a self-custody bridge home, verify the owner address,
+destination network and quoted amount. The owner key used for the Hyperliquid
+authorization alone cannot broadcast the Arbitrum calls through MCP.
+
+1. Check gas in the owner wallet. `gas.balanceWei` is the ETH balance at quote
+   time, or null when unavailable. A positive balance may still be insufficient.
+2. If the move is resting with `canResume`, check the wallet for pending deposits.
+   When clear, use `dim_resume_perps_move` with that same ID. The API checks the
+   expired request with Relay before offering a new quote.
+3. Use the owner's trusted EVM wallet to sign and broadcast `unsignedTx` on
+   Arbitrum before expiry. Wait for any approval to succeed before the deposit.
+   Pass every hash in order with `confirmWith.params` to
+   `dim_submit_perps_move_signature`. Follow the move until `done`.
+
+Never repeat an uncertain withdrawal. A direct Arbitrum send cannot deliver
+USDC to a Solana address. Keep wallet secrets out of chat and MCP arguments.
 
 The SDK equivalent is `sdk.perps.moveOut(amountMinor, { idempotencyKey })`, followed
 by `sdk.perps.signMove(transfer, signTypedData)` for an owner withdrawal. Reads of
 the transfer retain the current `sign` payload while it is awaiting approval.
+
+## Self-custody withdrawal checks
+
+Run `dim_diagnose_funding` before withdrawing. Check the owner, destination, withdrawable amount and pending moves. Track an existing transfer by ID. Only pass `confirmBridgeSender: true` to `dim_withdraw_from_perps` after the owner confirms the Arbitrum sender and ETH for a bridge. A direct Arbitrum payout needs no onward bridge.
+
+Read `route.signerHelp` and `route.gasHelp`. A `local` signer matches the Arbitrum owner, while `external` means this process has no local EVM key. An unsigned EVM send can be expected even with a configured key. For `dim_send_usdc` and `dim_send_token`, `localEvmKeyConfigured` means the tool derived the sender locally. Verify its public address against the owner. Never request private keys in chat. ETH held on Base cannot pay for an Arbitrum One transaction.
+
+For an existing withdrawal, pass its `transferId` to `dim_diagnose_funding`. Check `route.arbitrumUsdcMinor` against `route.bridgeAmountMinor` (both in USDC micros when known). `route.bridgeReview` checks the pending calls against the local command's rules. Stop on `stale`, `unsupported` or any blockers. A null result means there is no bridge request to review. Even when `supported`, check for prior broadcasts and gas costs with the original owner. Keep the same transfer ID. Never start a second withdrawal to recover the first.
+
+For an unsigned bridge home, an owner using the local MCP package can run `npx @dimcool/mcp review-bridge TRANSFER_ID` in a terminal with their existing local DIM and EVM keys. Never paste secrets into chat. This requires production, a fresh quote and interactive approval. It supports the exact Arbitrum USDC approval and amount-bearing Relay deposit only, with a combined gas cap of 0.00005 ETH. Verify the amount, destination and transaction history first. Other routes need the owner wallet.
+
+If interrupted, check the hashes in `~/.dim/bridge-receipts` and the transfer before taking any action. Report existing transaction hashes in order with `dim_submit_perps_move_signature`. Never repeat an uncertain broadcast or delete a receipt to retry. The local journal covers this device only. Hosted MCP cannot run this command.

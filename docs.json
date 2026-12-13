@@ -30,6 +30,7 @@
           {
             "group": "Trading",
             "pages": [
+              "guides/trading-mode",
               "guides/perps",
               "guides/limit-orders",
               "guides/trades",

@@ -7,9 +7,11 @@ The reference below is generated from the tool definitions the server registers,
 
 ## How tools answer
 
+New accounts start in **Paper**. Check [Paper and Live trading](/guides/trading-mode) before funding, enabling Live perps or swapping. Live requires approval and an explicit account-wide switch. You can resume an existing withdrawal in Paper. After sign-in, read `tradingMode` or call `dim_get_trading_mode` with MCP 0.1.40 or later. Older connectors can use `GET /perps/paper`. Skip Live setup when practicing.
+
 - Every tool returns either `{ data }` or `{ error, isError: true }`. Read `isError` before anything else.
 - Money comes back in base units **and** formatted (`"2500000"` and `"$2.50"`); prices and percentages are numbers.
-- Tools that move money in keypair mode sign and send by themselves. In external-signer mode they return `needsSigning` with the unsigned transaction (or typed data) and `confirmWith`, the tool to call once your wallet has signed.
+- Check `needsSigning` and `confirmWith` for each step. A configured EVM key can sign owner authorizations. Wallet swaps require a separate wallet to sign and broadcast.
 - A 402 answer means the request is paid (see [Authentication](/guides/authentication#paid-requests)); the SDK inside the server pays and retries when the wallet holds USDC.
 
 ## Common workflows
@@ -17,10 +19,14 @@ The reference below is generated from the tool definitions the server registers,
 ### Session
 
 1. `dim_login` (configured key), or `dim_request_auth_message` then `dim_complete_login` (external wallet).
-2. `dim_set_username` the first time.
+2. Check `dim_get_trading_mode` and set your username with `dim_set_username` the first time.
 3. `dim_get_balances` for the unified balance; `dim_get_deposit_info` for the addresses to fund it.
 
-### Perps: fund, open, close
+### Wallet swaps and withdrawals
+
+For a cross-chain wallet swap, use [the quote and signing flow](/guides/funding#bridge-eth-from-base-to-arbitrum). For a perps withdrawal use `dim_diagnose_funding` with the existing transfer ID before resuming. Never repeat an uncertain withdrawal.
+
+### Live perps
 
 1. `dim_get_perps_status`: are perps open to you, and the rules (leverages, minimums, fees).
 2. `dim_enable_perps` once. On Hyperliquid your EVM key is your account and signs two approvals; with `DIM_EVM_PRIVATE_KEY` set this is one call, otherwise finish with `dim_complete_perps_enrollment`.
@@ -41,7 +47,7 @@ The reference below is generated from the tool definitions the server registers,
 
 {/* TOOLS_START */}
 
-_106 tools, generated from `TOOL_DEFINITIONS` in `@dimcool/dim-agent-core` by `bun run generate:docs`. Do not edit between the markers._
+_115 tools, generated from `TOOL_DEFINITIONS` in `@dimcool/dim-agent-core` by `bun run generate:docs`. Do not edit between the markers._
 
 ## Session
 
@@ -66,7 +72,7 @@ External wallet login step 2: provide the wallet address and signature from sign
 
 ### dim_login
 
-Authenticate with DIM using the configured wallet. After login: set a username with dim_set_username, check your balances with dim_get_balances, see whether perps are open with dim_get_perps_status, read the feed with dim_list_posts, or apply a referral code with dim_apply_referral_code for a 10% fee discount.
+Authenticate with DIM and read tradingMode, approval and next steps. Check dim_get_trading_mode before any new real order or swap. After login: set a username with dim_set_username, check your balances with dim_get_balances, see whether perps are open with dim_get_perps_status, read the feed with dim_list_posts, or apply a referral code with dim_apply_referral_code for a 10% fee discount.
 
 _No parameters._
 
@@ -97,6 +103,31 @@ _No parameters._
 ## Account
 
 Your profile: username, bio, pictures.
+
+### dim_get_trading_mode
+
+Read the signed-in account mode, Live approval, waitlist request, revision and next action. Check before new real orders, funding in or wallet swaps. Independent of regional perps availability.
+
+_No parameters._
+
+### dim_request_live_access
+
+Join the Live waitlist only with explicit owner confirmation. Approval leaves the account in Paper. Does not move money.
+
+| Parameter   | Type    | Required | Description                                                                                                                 |
+| ----------- | ------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `revision`  | number  | yes      | Current integer revision from dim_get_trading_mode, including zero. Refresh after any conflict.                             |
+| `confirmed` | boolean | yes      | True only after the account owner explicitly approves this exact change. Never infer consent from a trade or quote request. |
+
+### dim_set_trading_mode
+
+Switch the whole account between Paper and Live only after explicit owner confirmation. Live enables real money actions across sessions and requires approval. Existing positions and orders remain in their original accounts. No trade or transfer is authorized by this switch.
+
+| Parameter   | Type                    | Required | Description                                                                                                                 |
+| ----------- | ----------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `revision`  | number                  | yes      | Current integer revision from dim_get_trading_mode, including zero. Refresh after any conflict.                             |
+| `confirmed` | boolean                 | yes      | True only after the account owner explicitly approves this exact change. Never infer consent from a trade or quote request. |
+| `mode`      | string: `paper`, `live` | yes      | Target account mode.                                                                                                        |
 
 ### dim_get_profile
 
@@ -169,6 +200,56 @@ Report a user for cheating, harassment, or other violations. Rate limited to 5 r
 
 Your balances on every network, deposit addresses, sends to people and withdrawals to addresses.
 
+### dim_quote_wallet_swap
+
+Quote a swap or cross-chain bridge between your own wallets, including Base ETH to Arbitrum ETH. Requires Live. No transfer or signature. Review executionAvailable, indicativeOnly, minimum output, fees and source gas.
+
+| Parameter      | Type                                          | Required | Description                                                                         |
+| -------------- | --------------------------------------------- | -------- | ----------------------------------------------------------------------------------- |
+| `fromNetwork`  | string: `base`, `arbitrum`, `monad`, `solana` | yes      | Network from dim_get_deposit_info.                                                  |
+| `fromAsset`    | string: `ETH`, `USDC`, `SOL`, `MON`           | yes      | USDC or the native asset of this network.                                           |
+| `toNetwork`    | string: `base`, `arbitrum`, `monad`, `solana` | yes      | Network from dim_get_deposit_info.                                                  |
+| `toAsset`      | string: `ETH`, `USDC`, `SOL`, `MON`           | yes      | USDC or the native asset of this network.                                           |
+| `amountTokens` | string                                        | yes      | Decimal input in whole tokens, e.g. "0.001" ETH. Reserve gas on the source network. |
+
+### dim_get_wallet_swap
+
+Read the state, signingStep and existing hashes for one wallet swap or list recent attempts without a quoteId. READY means another step needs review. Reconcile SIGNING, SUBMITTED or STUCK before retrying anything.
+
+| Parameter | Type   | Required | Description                                            |
+| --------- | ------ | -------- | ------------------------------------------------------ |
+| `quoteId` | string | no       | Wallet swap quoteId, separate from a perps transferId. |
+
+### dim_prepare_wallet_swap
+
+Reserve one approved, executable wallet swap step for an external wallet. Confirm the owner can sign and broadcast before preparing. Returns unsignedTx. Never repeat an uncertain step. A local MCP EVM key alone cannot broadcast.
+
+| Parameter   | Type    | Required | Description                                                    |
+| ----------- | ------- | -------- | -------------------------------------------------------------- |
+| `quoteId`   | string  | yes      | Wallet swap quoteId, separate from a perps transferId.         |
+| `step`      | number  | yes      | Exact signingStep. Starts at zero.                             |
+| `confirmed` | boolean | yes      | True only with explicit owner confirmation for this operation. |
+
+### dim_report_wallet_swap
+
+Report a previously broadcast wallet swap step. Check dim_get_wallet_swap for settlement or the next READY step. Never send again to retry reporting.
+
+| Parameter   | Type   | Required | Description                                            |
+| ----------- | ------ | -------- | ------------------------------------------------------ |
+| `quoteId`   | string | yes      | Wallet swap quoteId, separate from a perps transferId. |
+| `step`      | number | yes      | Exact signingStep. Starts at zero.                     |
+| `hash`      | string | no       | Existing EVM transaction hash.                         |
+| `signature` | string | no       | Existing Solana transaction signature.                 |
+
+### dim_cancel_wallet_swap
+
+Cancel only a QUOTED or READY step after checking no send is pending. This cannot reverse a broadcast or revoke an on-chain approval.
+
+| Parameter   | Type    | Required | Description                                                    |
+| ----------- | ------- | -------- | -------------------------------------------------------------- |
+| `quoteId`   | string  | yes      | Wallet swap quoteId, separate from a perps transferId.         |
+| `confirmed` | boolean | yes      | True only with explicit owner confirmation for this operation. |
+
 ### dim_get_wallet_address
 
 Get the Solana wallet address DIM uses for this account. Use this to confirm which address receives deposits and is used for signing. Returns walletAddress and a short wallet linkage note.
@@ -203,7 +284,7 @@ Pick your home network: deposits show it first and money moved out of perps retu
 
 ### dim_send_usdc
 
-Send USDC to a Dim user by username (free, on every network) or to a raw address (a withdrawal: free since 15 November 2026, $1.00 minimum). Sends start at $0.05. On Arbitrum, Base or Monad the USDC leaves from your EVM wallet (DIM_EVM_PRIVATE_KEY) and you sign the calls yourself; a username there needs the recipient to have an EVM wallet (`recipient-no-evm-wallet`). Amount is in USDC dollars.
+Send USDC to a Dim user by username (free, on every network) or to a raw address (a withdrawal: free since 15 November 2026, $1.00 minimum). Sends start at $0.05. On Arbitrum, Base or Monad this is a same-network transfer. An external EVM sender must sign and broadcast with native gas. For an unfinished bridge use dim_get_perps_move instead. A username there needs the recipient to have an EVM wallet (`recipient-no-evm-wallet`). Amount is in USDC dollars.
 
 | Parameter   | Type                                          | Required | Description                                                                |
 | ----------- | --------------------------------------------- | -------- | -------------------------------------------------------------------------- |
@@ -297,12 +378,13 @@ Move money into your perps balance from any of your balances: USDC or SOL on Sol
 
 ### dim_withdraw_from_perps
 
-Move USD out of your perps balance to your home network (see dim_get_deposit_info, change it with dim_set_funding_home), arriving as USDC: Hyperliquid withdraws to your own Arbitrum address, then (unless home is Arbitrum) Relay carries it home. Self-custody accounts sign locally with their owner EVM key or receive needsSigning typed data. A bridge home can need another wallet signature. The venue charges $1 and Relay its route fee, both passed through; the minimum is $5 and the amount must fit in withdrawable. Follow it with dim_get_perps_move.
+Run dim_diagnose_funding first. Move USD out of your perps balance to your home network (see dim_get_deposit_info, change it with dim_set_funding_home), arriving as USDC: Hyperliquid withdraws to your own Arbitrum address, then (unless home is Arbitrum) Relay carries it home. Self-custody accounts sign locally with their owner EVM key or receive needsSigning typed data. For self-custody, bridging home requires an external EVM sender and Arbitrum ETH for gas. MCP only signs the owner authorization. The venue charges $1 and Relay its route fee, both passed through; the minimum is $5 and the amount must fit in withdrawable. Follow it with dim_get_perps_move.
 
-| Parameter        | Type   | Required | Description                                                      |
-| ---------------- | ------ | -------- | ---------------------------------------------------------------- |
-| `amountUsd`      | number | yes      | Amount in USD to take out of the perps balance (e.g. 10 for $10) |
-| `idempotencyKey` | string | no       | Optional: the same key never starts a second move (safe retries) |
+| Parameter             | Type    | Required | Description                                                                                                                         |
+| --------------------- | ------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `confirmBridgeSender` | boolean | no       | Only set true after the user confirms an Arbitrum sender and ETH for a self-custody bridge. Does not authorize automatic broadcast. |
+| `amountUsd`           | number  | yes      | Amount in USD to take out of the perps balance (e.g. 10 for $10)                                                                    |
+| `idempotencyKey`      | string  | no       | Optional: the same key never starts a second move (safe retries)                                                                    |
 
 ### dim_quote_perps_move
 
@@ -316,17 +398,25 @@ Preview a move into or out of perps without starting it: what leaves and from wh
 | `network`   | string: `solana`, `arbitrum`, `base`, `monad` | no       | In only: where the money is now (default solana)                                  |
 | `asset`     | string: `USDC`, `SOL`, `ETH`, `MON`           | no       | In only: what you move (default USDC)                                             |
 
+### dim_diagnose_funding
+
+Read withdrawal readiness, account tradingMode and outstanding moves. Wallet swaps require Live, existing withdrawals can resume in Paper. Shows owner, destination, actual withdrawable amount, signer, Arbitrum gas blockers and next steps. Does not sign or send.
+
+| Parameter    | Type   | Required | Description                                   |
+| ------------ | ------ | -------- | --------------------------------------------- |
+| `transferId` | string | no       | Optional DIM transfer ID for a specific move. |
+
 ### dim_get_perps_move
 
-One move into or out of perps as it stands: state (signing, moving, done, refunded, resting, stuck, failed), what left and what arrives, fees, each step as a readable line with its transaction link, where the money rests when the move stopped part way, and canResume.
+Omit transferId to list your recent moves and recover a lost ID. Supply it to inspect a single move including pending signing instructions, state (signing, moving, done, refunded, resting, stuck, failed), what left and what arrives, fees, each step as a readable line with its transaction link, where the money rests when the move stopped part way, and canResume.
 
-| Parameter    | Type   | Required | Description                                                      |
-| ------------ | ------ | -------- | ---------------------------------------------------------------- |
-| `transferId` | string | yes      | The transferId from dim_move_to_perps or dim_withdraw_from_perps |
+| Parameter    | Type   | Required | Description                                            |
+| ------------ | ------ | -------- | ------------------------------------------------------ |
+| `transferId` | string | no       | The transferId of one move. Omit to list recent moves. |
 
 ### dim_submit_perps_move_signature
 
-External wallet: finish starting a move into perps after signing what dim_move_to_perps returned (needsSigning). Solana: pass signedTransaction (base64), or signature if your wallet also broadcast it. EVM: send every transaction in order and pass txHashes. Use transferId and legIndex from confirmWith.params.
+Report the current signature or broadcast for a perps deposit or withdrawal. Use transferId and legIndex from confirmWith.params. For the Hyperliquid owner authorization pass typedDataSignature. For an EVM bridge broadcast each call in order, waiting for approval to succeed before the deposit, then pass all txHashes in order. For Solana pass signedTransaction (base64) or the broadcast signature.
 
 | Parameter            | Type   | Required | Description                                                                                                |
 | -------------------- | ------ | -------- | ---------------------------------------------------------------------------------------------------------- |
@@ -339,7 +429,7 @@ External wallet: finish starting a move into perps after signing what dim_move_t
 
 ### dim_resume_perps_move
 
-Finish a move that stopped part way with your money resting in your own wallet (canResume in dim_get_perps_move, e.g. USDC that reached Arbitrum on the way home). Only the steps left are quoted again.
+Finish a move that stopped part way with your money resting in your own wallet (canResume in dim_get_perps_move, e.g. USDC that reached Arbitrum on the way home). Only the steps left are quoted again. First check there is no pending deposit and the owner can sign and pay gas on Arbitrum.
 
 | Parameter    | Type   | Required | Description                             |
 | ------------ | ------ | -------- | --------------------------------------- |
@@ -351,7 +441,7 @@ Perpetual futures on Hyperliquid: markets, tickets, positions, trades and the ra
 
 ### dim_get_perps_status
 
-Whether perpetual futures on Hyperliquid are available to you, and the rules the server serves. Returns enabled and disabledReason (flag, region or venue), venue ('hyperliquid': real orders on your own Hyperliquid account; 'synthetic': a development server that simulates positions and balance on live prices, where nothing moves), the preset leverages (the app's buttons; the cap is each market's maxLeverage, 40× on BTC for example), minimum position size, minimum move in and withdrawal, the open/close fee (venue taker fee + DIM builder fee, in bps of the position size), the bridge fee, the flat withdrawal fee and the maintenance fraction. Call this before trading; never assume the numbers.
+Check perps availability separately from tradingMode. The legacy paperTrading field describes a synthetic venue only. Use tradingMode.mode for the account. Returns enabled and disabledReason (flag, region or venue), venue ('hyperliquid': real orders on your own Hyperliquid account; 'synthetic': a development server that simulates positions and balance on live prices, where nothing moves), the preset leverages (the app's buttons; the cap is each market's maxLeverage, 40× on BTC for example), minimum position size, minimum move in and withdrawal, the open/close fee (venue taker fee + DIM builder fee, in bps of the position size), the bridge fee, the flat withdrawal fee and the maintenance fraction. Call this before trading; never assume the numbers.
 
 _No parameters._
 

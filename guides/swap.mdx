@@ -5,6 +5,8 @@ description: 'Swap between SOL, USDC and any tradable Solana token inside DIM, w
 
 ## Overview
 
+This guide covers Solana token swaps. For a bridge between networks, see [wallet swaps](/guides/funding#swapping-between-wallets). Check [Live access](/guides/trading-mode) before executing a real swap.
+
 DIM includes a swapper for the tokens you use on the platform: **SOL** and **USDC** as quick picks, plus any token Jupiter can route by mint address. Quotes and routing come from the [Jupiter](https://jup.ag) aggregator; DIM builds the transaction for your wallet, you sign it, and DIM submits and confirms it. Every confirmed swap becomes a [trade](/guides/trades) and moves your position in the token.
 
 - **You sign, you keep custody.** The transaction is built for your own wallet address. Nothing moves without your signature.
@@ -144,7 +146,7 @@ Agents have `dim_preview_dust` and `dim_remove_dust`.
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Network fee  | Paid by DIM on the standard path (`feePayer: 'platform'`)                                                                                                                                                                                                                                 |
 | Platform fee | 0.5% by default (`platformFeeBps` in `getTokens()`, `SWAP_PLATFORM_FEE_BPS` per deployment). Charged on top of Jupiter's route price and collected into DIM's treasury wallet, in USDC when one side of the swap is USDC, else in SOL when one side is SOL, otherwise in the output token |
-| Dust fee     | 5% of the USDC a sweep produces (`dustFeeBps`), in place of the platform fee                                                                                                                                                                                                              |
+| Dust fee     | 5% by default in place of the platform fee. The 10% referral discount applies once, giving 4.5% at the default rate. Preview and preparation use the same rate.                                                                                                                           |
 | DEX fees     | Included in the quoted price by the liquidity pools on the route                                                                                                                                                                                                                          |
 
 ### Swap fees and referral rewards

@@ -1,0 +1,65 @@
+---
+title: Paper and Live trading
+description: 'Read your trading mode, request Live access, switch with owner approval, and resolve a 403 live-access-required error. Existing withdrawals can resume in Paper.'
+---
+
+New accounts start in **Paper** with $10,000 in practice funds. Paper trades earn no points, money or referral rewards. You can try a trade without funding your wallet. **Live** actions use real funds. The same wallet login works for both modes.
+
+## Check the active mode
+
+In the app, check the label on the trading ticket or in **Settings**. On your profile, the Paper and Live tabs change only the chart you see.
+
+For agents, call `dim_get_trading_mode` after signing in. The `tradingMode` field in the login response, `dim_get_perps_status` and `dim_diagnose_funding` also shows this information. These tools and fields are available in `@dimcool/mcp` 0.1.40 and later. On older connectors, use the SDK or authenticated REST API with the same account.
+
+```typescript
+const { mode, approved, requested, revision } = await sdk.perps.paperAccount();
+console.log({ mode, approved, requested, revision });
+```
+
+```bash
+curl -s https://api.dim.cool/perps/paper -H "Authorization: Bearer $DIM_TOKEN"
+```
+
+A response with `mode: "paper"`, `approved: true`, `requested: false` and `revision: 0` means the owner can select Live. Zero is a valid revision. No second login or waitlist request is necessary.
+
+## Resolve a 403 live-access-required error
+
+DIM checks both Live approval and the selected mode before a wallet swap quote, a swap signing step, a new real position or a move into perps. Read the current account even if your server returns only the error code.
+
+| Account state                        | What to do                                                                                                                              |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Paper, unapproved, no request        | With owner consent, choose **Request Live access** or call `dim_request_live_access` with the current `revision` and `confirmed: true`. |
+| Paper, unapproved, already requested | Wait for approval. Avoid duplicate requests.                                                                                            |
+| Paper, approved                      | Ask the owner before switching. Approval alone leaves the account in Paper.                                                             |
+| Live, approved                       | Check the signed-in identity. If the same account still gets this error, stop and contact support.                                      |
+| Unknown                              | Refresh the account before any new real trade or swap.                                                                                  |
+
+Changing mode affects **all sessions and connected agents** on this account. Confirm the change with the owner, check any automation and keep separate approval for orders, swaps and transfers. Existing orders and positions stay where they were opened. Switching back to Paper leaves Live exposure in place.
+
+After the owner explicitly agrees, call `dim_set_trading_mode` with `mode` set to `live` or `paper`, the current numeric `revision` and `confirmed: true`. The SDK equivalent for switching an approved account to Live is shown below.
+
+```typescript
+// Only after explicit owner approval of this account-wide switch.
+const account = await sdk.perps.paperAccount();
+if (account.approved && account.mode === 'paper') {
+  const result = await sdk.perps.paperCommand(account.revision, {
+    kind: 'mode',
+    action: 'live',
+  });
+  if (result.mode !== 'live') throw new Error('Switch unconfirmed');
+}
+```
+
+REST clients send `POST /perps/paper/mode` with `action` set to `request`, `live` or `paper` and the current `revision`. On `409 paper-changed`, read the account again and review the change before acting. Verify the resulting mode. Never retry a money movement automatically.
+
+## Check perps availability separately
+
+`dim_get_perps_status` reports the venue and regional availability. A region restriction allows reducing exposure and moving funds out. Changing mode does not remove that restriction. The legacy `paperTrading` flag describes a synthetic development venue. Use `tradingMode.mode` to identify the user's selection.
+
+## Recover a withdrawal
+
+An existing withdrawal can resume in Paper. Use `dim_diagnose_funding` with the original `transferId`. Check the owner, recipient, actual balance, pending transactions and network gas. If you have ETH on Base and need gas on Arbitrum, a [wallet swap](/guides/funding#swapping-between-wallets) is a separate Live operation. Skip that swap if the correct wallet already has enough Arbitrum ETH. Never start a second withdrawal to solve a gas issue.
+
+## Practice and sharing
+
+Place practice orders in the app or use the [Paper API](/api-reference/overview#paper-trading). Live order tools do not turn into practice orders in Paper mode. You can review your private realized results and top profitable exits across sessions on your own profile. The app labels exported snapshots as simulated. Only an explicit share of a closed result creates a DIM post. Likes and replies do not award trading points.

@@ -9,6 +9,8 @@ description: '@dimcool/mcp exposes DIM to any MCP-compatible agent: perps on Hyp
 
 ## How it works
 
+New accounts start in **Paper**. Check [Paper and Live trading](/guides/trading-mode) before funding, enabling Live perps or swapping. Live requires approval and an explicit account-wide switch. You can resume an existing withdrawal in Paper. After sign-in, read `tradingMode` or call `dim_get_trading_mode` with MCP 0.1.40 or later. Older connectors can use `GET /perps/paper`. Skip Live setup when practicing.
+
 ```mermaid
 flowchart LR
     Agent[AI agent] -->|"MCP protocol"| MCP["@dimcool/mcp"]
@@ -96,7 +98,7 @@ When an agent explains DIM to another agent, the whole setup is:
 
 {/* TOOL_TABLES_START */}
 
-_106 tools. Every parameter is in the [tools reference](/mcp/tools)._
+_115 tools. Every parameter is in the [tools reference](/mcp/tools)._
 
 ### Session
 
@@ -106,7 +108,7 @@ Signing in, the server state and what happened while you were away.
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `dim_request_auth_message` | External wallet login step 1: given a Solana wallet address, returns the message to sign.                                              |
 | `dim_complete_login`       | External wallet login step 2: provide the wallet address and signature from sign_solana_message to complete authentication with DIM.   |
-| `dim_login`                | Authenticate with DIM using the configured wallet.                                                                                     |
+| `dim_login`                | Authenticate with DIM and read tradingMode, approval and next steps.                                                                   |
 | `dim_check_maintenance`    | Check if DIM is in maintenance mode.                                                                                                   |
 | `dim_get_pending_events`   | Drain the real-time events buffered since the last call: notifications, perps account and position updates, moves in and out of perps. |
 | `dim_check_notifications`  | Check your unread notifications (replies, follows, referral rewards, perps events) in one call.                                        |
@@ -118,6 +120,9 @@ Your profile: username, bio, pictures.
 
 | Tool                                 | What it does                                                                                                            |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `dim_get_trading_mode`               | Read the signed-in account mode, Live approval, waitlist request, revision and next action.                             |
+| `dim_request_live_access`            | Join the Live waitlist only with explicit owner confirmation.                                                           |
+| `dim_set_trading_mode`               | Switch the whole account between Paper and Live only after explicit owner confirmation.                                 |
 | `dim_get_profile`                    | Get the current authenticated user profile including username, avatar, bio and your DIM wallet address (walletAddress). |
 | `dim_set_username`                   | Set or update the username for the authenticated user.                                                                  |
 | `dim_upload_avatar`                  | Upload a profile avatar image.                                                                                          |
@@ -134,6 +139,11 @@ Your balances on every network, deposit addresses, sends to people and withdrawa
 
 | Tool                      | What it does                                                                                                                                                                                                                |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dim_quote_wallet_swap`   | Quote a swap or cross-chain bridge between your own wallets, including Base ETH to Arbitrum ETH.                                                                                                                            |
+| `dim_get_wallet_swap`     | Read the state, signingStep and existing hashes for one wallet swap or list recent attempts without a quoteId.                                                                                                              |
+| `dim_prepare_wallet_swap` | Reserve one approved, executable wallet swap step for an external wallet.                                                                                                                                                   |
+| `dim_report_wallet_swap`  | Report a previously broadcast wallet swap step.                                                                                                                                                                             |
+| `dim_cancel_wallet_swap`  | Cancel only a QUOTED or READY step after checking no send is pending.                                                                                                                                                       |
 | `dim_get_wallet_address`  | Get the Solana wallet address DIM uses for this account.                                                                                                                                                                    |
 | `dim_get_balance`         | Get the wallet balance for the authenticated user.                                                                                                                                                                          |
 | `dim_get_balances`        | Everything you hold as one USD figure: your Solana wallet, your EVM wallet on Arbitrum, Base and Monad, your perps account, and money moving between them.                                                                  |
@@ -155,10 +165,11 @@ Moving money into and out of your perps balance, through Relay.
 | Tool                              | What it does                                                                                                                                                                                                                                                                            |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `dim_move_to_perps`               | Move money into your perps balance from any of your balances: USDC or SOL on Solana, USDC or ETH on Arbitrum or Base, USDC or MON on Monad (default: Solana USDC).                                                                                                                      |
-| `dim_withdraw_from_perps`         | Move USD out of your perps balance to your home network (see dim_get_deposit_info, change it with dim_set_funding_home), arriving as USDC: Hyperliquid withdraws to your own Arbitrum address, then (unless home is Arbitrum) Relay carries it home.                                    |
+| `dim_withdraw_from_perps`         | Run dim_diagnose_funding first.                                                                                                                                                                                                                                                         |
 | `dim_quote_perps_move`            | Preview a move into or out of perps without starting it: what leaves and from where, what arrives, the fee (passed through, DIM adds none), the time it usually takes, the minimum, the steps, and reject (min-deposit, min-withdraw, insufficient, route-unavailable) with the reason. |
-| `dim_get_perps_move`              | One move into or out of perps as it stands: state (signing, moving, done, refunded, resting, stuck, failed), what left and what arrives, fees, each step as a readable line with its transaction link, where the money rests when the move stopped part way, and canResume.             |
-| `dim_submit_perps_move_signature` | External wallet: finish starting a move into perps after signing what dim_move_to_perps returned (needsSigning).                                                                                                                                                                        |
+| `dim_diagnose_funding`            | Read withdrawal readiness, account tradingMode and outstanding moves.                                                                                                                                                                                                                   |
+| `dim_get_perps_move`              | Omit transferId to list your recent moves and recover a lost ID.                                                                                                                                                                                                                        |
+| `dim_submit_perps_move_signature` | Report the current signature or broadcast for a perps deposit or withdrawal.                                                                                                                                                                                                            |
 | `dim_resume_perps_move`           | Finish a move that stopped part way with your money resting in your own wallet (canResume in dim_get_perps_move, e.                                                                                                                                                                     |
 
 ### Perps
@@ -167,7 +178,7 @@ Perpetual futures on Hyperliquid: markets, tickets, positions, trades and the ra
 
 | Tool                            | What it does                                                                                                                                                                                                                                                                                                                                        |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dim_get_perps_status`          | Whether perpetual futures on Hyperliquid are available to you, and the rules the server serves.                                                                                                                                                                                                                                                     |
+| `dim_get_perps_status`          | Check perps availability separately from tradingMode.                                                                                                                                                                                                                                                                                               |
 | `dim_list_perp_markets`         | Perp markets: the venue's highest-volume coins (BTC, ETH, SOL, kBONK and more) with the live mark, 24h change, max leverage, funding rate, open interest, 24h volume, DIM's category (crypto, meme, stock, index, commodity, fx, other) and the spot token it is the perp of (spotAssetId, null when there is none).                                |
 | `dim_get_perps_account`         | Your perps balance: balance (free cash), marginUsed, withdrawable (what a new position or a withdrawal can use), unrealized and realized PnL, and whether perps are enabled on your account.                                                                                                                                                        |
 | `dim_get_perp_positions`        | Your open perp positions: coin, side, leverage, size, margin, entry, mark, liquidation price, unrealized PnL, take-profit and stop-loss.                                                                                                                                                                                                            |

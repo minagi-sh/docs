@@ -81,6 +81,14 @@ An EVM key signs in the same way with `"chain": "evm"` in both bodies and an EIP
 
 ## 2. Perps: status and markets
 
+New accounts start in **Paper**. Check [Paper and Live trading](/guides/trading-mode) before funding, enabling Live perps or swapping. Live requires approval and an explicit account-wide switch. You can resume an existing withdrawal in Paper.
+
+```bash
+curl -s https://api.dim.cool/perps/paper -H "Authorization: Bearer $DIM_TOKEN"
+```
+
+Use the JWT from sign-in as `DIM_TOKEN`. Check `approved` and `mode` before proceeding with real trades.
+
 ```bash
 # Is trading open here, and what are the rules? (public; signed in it also returns your enrollment state)
 curl -s https://api.dim.cool/perps/status -H "Authorization: Bearer $DIM_TOKEN"

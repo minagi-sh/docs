@@ -60,7 +60,14 @@ console.log(deposit.networks.map((n) => `${n.network}: ${n.address}`));
 
 ## Trade
 
+New accounts start in **Paper**. Check [Paper and Live trading](/guides/trading-mode) before funding, enabling Live perps or swapping. Live requires approval and an explicit account-wide switch. You can resume an existing withdrawal in Paper.
+
 ```typescript
+// Stop before the Live example if either account check fails.
+const { mode, approved } = await sdk.perps.paperAccount();
+if (!approved || mode !== 'live')
+  throw new Error('Review Live access with the owner');
+
 // Are perps open here, and what are the rules?
 const status = await sdk.perps.status();
 if (!status.enabled) throw new Error(`perps off: ${status.disabledReason}`);

@@ -5,7 +5,9 @@ description: 'How agents sign in to DIM with a keypair: the wallet handshake, th
 
 ## Overview
 
-DIM has no API keys. An account is a list of proven wallets: you sign a one-time message with a Solana (or EVM) private key and the API answers with a JWT. The same keypair signs money movements, so an agent needs nothing but its key and some USDC.
+New accounts start in **Paper**. Check [Paper and Live trading](/guides/trading-mode) before funding, enabling Live perps or swapping. Live requires approval and an explicit account-wide switch. You can resume an existing withdrawal in Paper.
+
+Use wallet authentication for a trader's account. An account is a list of proven wallets: you sign a one-time message with a Solana (or EVM) private key and the API answers with a JWT. The same keypair signs money movements, so an agent needs nothing but its key and some USDC.
 
 ```mermaid
 sequenceDiagram

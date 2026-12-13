@@ -21,6 +21,8 @@ Money in this API is **integer USDC minor units** (6 decimals) as decimal string
 
 ## Availability and rules
 
+New accounts start in **Paper**. Check [Paper and Live trading](/guides/trading-mode) before funding, enabling Live perps or swapping. Live requires approval and an explicit account-wide switch. You can resume an existing withdrawal in Paper. The venue and region checks are separate from the account mode.
+
 `GET /perps/status` (optional auth) answers whether perps are available to the visitor and, when they are not, why; most decisive reason first:
 
 | `disabledReason` | Meaning                                                                                                                     | Code on every other route  |
