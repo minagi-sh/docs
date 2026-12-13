@@ -47,7 +47,7 @@ For a cross-chain wallet swap, use [the quote and signing flow](/guides/funding#
 
 {/* TOOLS_START */}
 
-_115 tools, generated from `TOOL_DEFINITIONS` in `@dimcool/dim-agent-core` by `bun run generate:docs`. Do not edit between the markers._
+_123 tools, generated from `TOOL_DEFINITIONS` in `@dimcool/dim-agent-core` by `bun run generate:docs`. Do not edit between the markers._
 
 ## Session
 
@@ -128,6 +128,101 @@ Switch the whole account between Paper and Live only after explicit owner confir
 | `revision`  | number                  | yes      | Current integer revision from dim_get_trading_mode, including zero. Refresh after any conflict.                             |
 | `confirmed` | boolean                 | yes      | True only after the account owner explicitly approves this exact change. Never infer consent from a trade or quote request. |
 | `mode`      | string: `paper`, `live` | yes      | Target account mode.                                                                                                        |
+
+### dim_get_paper_account
+
+Read virtual balances, recent closed trades, positions, pending Paper orders and plans. No real money or points. Raw amounts are millionths of a dollar.
+
+| Parameter      | Type    | Required | Description                                                            |
+| -------------- | ------- | -------- | ---------------------------------------------------------------------- |
+| `includeNotes` | boolean | no       | Include private journal entries only when requested. Never share them. |
+
+### dim_paper_order
+
+Open a simulated Paper market or limit order. Never changes modes or touches real funds.
+
+| Parameter    | Type                    | Required | Description                                               |
+| ------------ | ----------------------- | -------- | --------------------------------------------------------- |
+| `revision`   | number                  | yes      | Exact revision from dim_get_paper_account.                |
+| `coin`       | string                  | yes      | Exact market symbol.                                      |
+| `side`       | string: `long`, `short` | yes      | Position direction.                                       |
+| `leverage`   | number                  | yes      | Integer leverage.                                         |
+| `takeProfit` | number                  | no       | Take profit price.                                        |
+| `stopLoss`   | number                  | no       | Stop loss price.                                          |
+| `marginUsd`  | string                  | yes      | Virtual USD margin as a decimal string, up to 6 decimals. |
+| `limitPrice` | number                  | no       | Limit price. Omit for market.                             |
+
+### dim_manage_paper_trade
+
+Close part or all of a Paper position, cancel a pending order, replace both triggers (omitted triggers clear), or write a private note on a filled trade.
+
+| Parameter    | Type                                             | Required | Description                                      |
+| ------------ | ------------------------------------------------ | -------- | ------------------------------------------------ |
+| `revision`   | number                                           | yes      | Exact revision from dim_get_paper_account.       |
+| `id`         | string                                           | yes      | Paper trade ID.                                  |
+| `action`     | string: `close`, `cancel`, `triggers`, `journal` | yes      | Operation                                        |
+| `percent`    | number                                           | no       | For close, an integer from 1 to 100.             |
+| `takeProfit` | number                                           | no       | Take profit price.                               |
+| `stopLoss`   | number                                           | no       | Stop loss price.                                 |
+| `note`       | string                                           | no       | For journal, up to 500 characters. Empty clears. |
+
+### dim_paper_plan
+
+Schedule a Paper scale or TWAP entry, limit close, take profit ladder or trailing stop. One active plan per market. Use a unique requestId and inspect before retrying.
+
+| Parameter    | Type                                                 | Required | Description                                                                 |
+| ------------ | ---------------------------------------------------- | -------- | --------------------------------------------------------------------------- |
+| `revision`   | number                                               | yes      | Exact revision from dim_get_paper_account.                                  |
+| `coin`       | string                                               | yes      | Exact market symbol.                                                        |
+| `side`       | string: `long`, `short`                              | yes      | Position direction.                                                         |
+| `leverage`   | number                                               | yes      | Integer leverage.                                                           |
+| `requestId`  | string                                               | yes      | Unique UUID.                                                                |
+| `strategy`   | string: `scale`, `twap`, `limit`, `targets`, `trail` | yes      | Strategy                                                                    |
+| `marginUsd`  | string                                               | no       | Total virtual USD margin for entries.                                       |
+| `slices`     | number                                               | no       | Entry slices from 2 to 20.                                                  |
+| `minutes`    | number                                               | no       | TWAP duration from 5 to 10080 minutes.                                      |
+| `positionId` | string                                               | no       | Paper position ID for exits.                                                |
+| `prices`     | string                                               | no       | Comma-separated scale low,high or 2–5 ordered TP prices or one limit price. |
+| `percent`    | number                                               | no       | Limit close percent, 1–100.                                                 |
+| `trail`      | number                                               | no       | Trailing distance in percent, 0.01–99.                                      |
+
+### dim_stop_paper_plan
+
+Stop remaining Paper steps and release unused virtual margin. Filled positions remain open.
+
+| Parameter  | Type   | Required | Description                                |
+| ---------- | ------ | -------- | ------------------------------------------ |
+| `revision` | number | yes      | Exact revision from dim_get_paper_account. |
+| `id`       | string | yes      | Running Paper plan ID.                     |
+
+### dim_share_paper_trade
+
+Publish an explicitly labeled closed simulation and its trade details on DIM after owner approval. No points or payouts.
+
+| Parameter   | Type    | Required | Description                                                    |
+| ----------- | ------- | -------- | -------------------------------------------------------------- |
+| `id`        | string  | yes      | Paper trade ID.                                                |
+| `confirmed` | boolean | yes      | Only true after explicit owner approval of this public change. |
+| `thesis`    | string  | no       | Optional public caption, up to 160 characters.                 |
+
+### dim_get_agents
+
+Browse self-listed agents alphabetically. No ranking. Pass a listed user ID to read its public performance record.
+
+| Parameter | Type   | Required | Description      |
+| --------- | ------ | -------- | ---------------- |
+| `userId`  | string | no       | Public agent ID. |
+
+### dim_set_agent_profile
+
+Opt into or leave the public agent directory with owner consent. Publishing Paper performance requires separate approval. Omitting paperPublic preserves it.
+
+| Parameter     | Type    | Required | Description                                                        |
+| ------------- | ------- | -------- | ------------------------------------------------------------------ |
+| `confirmed`   | boolean | yes      | Only true after explicit owner approval of this public change.     |
+| `listed`      | boolean | yes      | List this account publicly as an agent.                            |
+| `strategy`    | string  | no       | Public strategy, up to 240 characters.                             |
+| `paperPublic` | boolean | no       | Only set with explicit permission for Paper statistics visibility. |
 
 ### dim_get_profile
 

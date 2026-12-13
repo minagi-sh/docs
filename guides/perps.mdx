@@ -85,7 +85,7 @@ Limit-order fill notifications in Activity open the trade once its fill has been
 
 ## Charts and order book
 
-The market and trade pages offer **Simple** (line) and **Pro** (candles) charts. Pro supports candle intervals from 1 minute to 1 day. The optional order-book button opens up to 20 bid and ask levels per side. These are read-only market data, not guaranteed execution prices. Chart and order-book streams use public venue data, including for signed-out visitors; stale or disconnected data is labeled. The headline mark, chart last-trade price and eventual order fill can differ. See [Prices](/guides/prices) for stream subscriptions and recovery.
+The market and trade pages offer **Simple** (line) and **Pro** (candles) charts. Pro supports candle intervals from 1 minute to 1 day. The optional order-book button opens up to 20 bid and ask levels per side. With an eligible ticket, select a fresh price to fill in a draft limit. Check the direction, amount and price before submitting. Displayed prices do not guarantee a fill. Chart and order-book streams use public venue data, including for signed-out visitors; stale or disconnected data is labeled. The headline mark, chart last-trade price and eventual order fill can differ. See [Prices](/guides/prices) for stream subscriptions and recovery.
 
 ## Markets
 
@@ -434,3 +434,11 @@ Most trading routes check availability first. Status reports the reason directly
 | POST   | `/perps/transfers/:id/resume`                   | Required | Continue a move with `canResume`                                  |
 
 Limit-order endpoints and their request fields are documented in [Limit orders → REST contract](/guides/limit-orders#rest-contract).
+
+## Paper trading plans
+
+Open **Scale · TWAP** on an empty market. Choose a direction, total virtual margin, leverage and 2–20 orders. Scale divides the margin across a price range. TWAP schedules market entries over 5 minutes to 7 days. Review the amounts and confirm once. The plan reserves the whole margin. The first TWAP slice can fill immediately. Executed slices combine into one position.
+
+In **Close position**, Market keeps the usual percentage slider. Limit closes the chosen percentage at the limit or better in the simulation. Multi TP takes approximately equal shares at 2–5 successive price targets. A trailing stop tracks the best sampled mark since activation and closes the remaining position after the chosen percentage reversal. Check the estimated PnL before confirming. Estimates exclude fees and funding.
+
+Only one plan can run per market in each mode. Stop the remaining steps to change plans. This releases unused Paper margin. Existing fills stay open. A full Paper close stops remaining steps. Paper instructions continue when you leave the app. Scheduled steps and trailing stops depend on DIM observing fresh marks. Price jumps or interruptions can delay or miss triggers. These plans are unavailable to ordinary Live accounts.
