@@ -52,6 +52,7 @@
           {
             "group": "Social",
             "pages": [
+              "guides/trading-profiles",
               "guides/posts",
               "guides/follows",
               "guides/referrals",

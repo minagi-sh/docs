@@ -228,7 +228,18 @@ Authenticated calls use the signed-in account. Amounts are integer microdollars 
 - `POST /perps/paper/triggers` replaces both protections on an open position by `id`. Omit a price to remove that protection. Market fills simulate 2 bps of adverse slippage. Each close settles both sides' estimated fees and completed hours of funding at the rate sampled on order placement. The `fees` and signed `funding` costs are in practice micros and included in realized results. No real money, points or rewards accrue.
 - `POST /perps/paper/close` takes the position `id` and an integer `percent` from 1 to 100.
 - `POST /perps/paper/reset` restores $10,000 in practice funds when flat.
-- `POST /perps/paper/:id/share` creates a labeled social post from a closed result and returns its post ID. Posts include `paper: true` and no live position.
+- `POST /perps/paper/:id/share` creates a labeled social post from a closed result and returns its post ID. Posts include `paper: true` and no live position. Send `{"details":true}` on first share to include `paperResult` with coin, side, leverage, entry, exit and percent. Sharing again leaves the original selection intact.
+
+## Trading profiles and alerts
+
+See [Trading profiles and alerts](/guides/trading-profiles) for visibility and metrics. All writes below require a user JWT.
+
+- Public `GET /perps/people/:id/record` returns `live`, `pinned`, `paperPublic` and `paper` (null when private). Authenticated `GET /perps/record` includes the owner’s private summary. Each summary has 30 UTC `daily` values from `start` (Unix milliseconds). Amounts are strings in USDC micros or null on inactive days.
+- `PATCH /perps/record` accepts `paperPublic` (boolean) and/or `pinnedTradeId` (the owner’s Live trade UUID or null). Ask the owner before publishing.
+- Public `GET /perps/consistent` returns up to 20 qualifying Live traders.
+- `GET /posts/feed` also accepts `kind=discussion`, `kind=live` or `kind=paper` alongside the existing tab and pagination parameters. Omit kind for the mixed feed.
+- Authenticated `GET /perps/alerts` lists the caller’s rules. `POST /perps/alerts` accepts a `kind` and `target`. For `above` and `below` supply the venue coin and numeric `threshold` in USD. For `risk` supply an owned open Live position ID. For `trader` supply a followed user ID. Limit 50 active rules per user.
+- `DELETE /perps/alerts/:id` cancels a rule. Both mutations return the updated list. Activity entries have type `system` and `actionPayload.kind` equal to `trade_alert`.
 
 ## Perps
 
