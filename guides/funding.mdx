@@ -105,7 +105,11 @@ curl -X PATCH https://api.dim.cool/wallets/me/funding-home \
 
 ## Moving money into perps
 
-A move in starts from any balance in the table above. The default is Solana USDC. The amount is in **base units of the origin asset**: `500000000` is 0.5 SOL and `20000000` is 20 USDC.
+Live onboarding and **Add money** from a perps deposit prefer Arbitrum, then Base, when an address is available. You can select another supported network. Check the selected network and asset before copying your deposit address. Your withdrawal network stays unchanged.
+
+In **Move funds to perps**, choose **Change** to see all sources. Each move uses one balance. When it falls short of the minimum, choose a different source or **Add money**.
+
+The API defaults to Solana USDC when a move omits the source. The amount is in **base units of the origin asset**: `500000000` is 0.5 SOL and `20000000` is 20 USDC.
 
 1. **Quote (optional).** `POST /perps/transfers/quote { direction: 'in', amount, network?, asset? }` shows what leaves (`from`), what arrives (`receive`, USDC minor units), the `fee`, the usual time (`etaSeconds`), the `minimum` and the `steps`. A quote below the minimum comes back with `reject: 'min-deposit'`. When Relay cannot route the move, the request fails with `route-unavailable`. Nothing is written.
 2. **Start.** `POST /perps/transfers/in { amount, network?, asset?, idempotencyKey? }`. The same `idempotencyKey` (8–64 characters, `[A-Za-z0-9_-]`) never starts a second move. The server asks Relay for a quote, stores Relay's `requestId`, and sets the recipient to your own perps account. The client never chooses the recipient. The answer is a move in state `signing`, with a `sign` object:

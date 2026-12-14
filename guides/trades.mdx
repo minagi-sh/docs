@@ -5,7 +5,7 @@ description: "What counts as a trade on DIM (spot swap fills and perp rounds), a
 
 ## Paper results
 
-[Paper trading](/guides/trading-mode) has its own private performance history. On your profile, choose **Paper** for the realized PnL chart and best profitable exits across sessions. Changing the chart leaves your trading mode unchanged. You can [publish a separate 30-day summary](/guides/trading-profiles) without publishing your private trade history. Sharing a labeled result creates no Live trade, points or referral rewards.
+[Paper trading](/guides/trading-mode) has its own private performance history. On your profile, choose **Paper** to see open positions, the realized PnL chart and up to three profitable exits ranked by simulated dollar PnL in the selected period. Select a row to open its private chart and trade details. Changing the chart leaves your trading mode unchanged. You can [publish a separate 30-day summary](/guides/trading-profiles) without publishing your private trade history. Sharing a labeled result creates no Live trade, points or referral rewards.
 
 Use authenticated `GET /perps/paper/performance?period=all` or `sdk.perps.paperPerformance('all')` in SDK 0.1.40 or later. The response includes `series`, `realized`, `wins`, `exits` and `best`. Times are Unix milliseconds. Realized amounts are strings in simulated USDC minor units.
 

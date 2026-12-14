@@ -26,7 +26,7 @@ Every market describes its **feed**: the provider, whether prices are streamed o
 
 ## Live perp charts and order books
 
-Perp charts use Hyperliquid's last trades and native candles through `sdk.marketData`. This is separate from the `sdk.prices` reference feed: the last traded price, the headline reference price and an eventual fill need not be identical. Simple renders the line; Pro renders candles with selectable intervals. The optional order book subscribes only while open. When a limit ticket is available, tapping a fresh level sets its draft price. Review the price, side and amount before submitting.
+Perp charts use Hyperliquid's last trades and native candles through `sdk.marketData`. This is separate from the `sdk.prices` reference feed: the last traded price, the headline reference price and an eventual fill need not be identical. Both perp markets and trade pages show candles with selectable intervals. The optional order book subscribes only while open. When a limit ticket is available, tapping a fresh level sets its draft price. Review the price, side and amount before submitting.
 
 ```tsx
 import { usePerpChartStream, usePerpOrderBook } from '@dimcool/react-sdk';
