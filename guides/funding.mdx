@@ -31,6 +31,17 @@ DIM adds these up into one figure in US dollars and routes money between them. I
 
 Money in the API is integer base units: USD values are USDC minor units (6 decimals) as decimal strings, and every `amount` is in the base units of its own asset (lamports, wei, USDC minor units). SOL, ETH and MON count at their market value. They are converted only when you move them into perps, never in the background.
 
+## Find funds in the app
+
+Open **Wallet** to see real funds, even when you trade in Paper. The 24-hour change tracks the tokens you hold. The total also includes perps equity, savings and money in transit. A partial balance leaves out the networks listed in the warning. Use **Try again** to refresh.
+
+- **Tokens** lets you filter by network. Selecting a network also reveals balances below $1.
+- **Perps** shows your Live account and the controls available for it. For Paper positions, open **Positions** in Paper mode.
+- **Savings** shows USDC balances by network. Choose a time period to estimate earnings at current rates.
+- **Activity** lets you search loaded movements by asset, network or name. Open a pending swap, perps transfer or savings step to check its status. Use **Older movements** to load more of the wallet history.
+
+Under **Deposit**, select the network first. The QR code and copy button use the same address for that network.
+
 ## Networks and assets
 
 | Network  | Accepted assets | Decimals       | Relay chain id |
