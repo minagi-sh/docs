@@ -7,6 +7,8 @@ description: 'Short posts about a token, a perp coin, one of your spot trades or
 
 Filter the feed by discussion, Live or Paper. A [shared Paper result](/guides/trading-profiles) has a Paper label and uses a separate share action. Public links to individual threads use `/app/posts/{id}`.
 
+In Paper mode, **All** also shows your recent unposted exits. The **Paper** filter shows them in either mode. A row labeled **Paper · Only you** opens your private trade page. Use its share icon and choose **Post Paper result** to publish your percentage return, direction, leverage, entry and exit. Other people see the labeled post. Your dollar result stays private on DIM.
+
 ## Concept
 
 A post is up to **280 characters** about exactly one of four things:
@@ -114,7 +116,11 @@ Refusals: 401 signed out, 404 for an unknown post (or one by a banned author), 5
 
 ## Sharing a trade
 
-A trade's page is public: `https://dim.cool/app/trades/<id>`. The web app shares it as `https://dim.cool/app/trades/<id>?ref=<username>`, so a visitor who signs up from the link becomes the trader's [referral](/guides/referrals). Links pasted on X, Telegram and the rest get an Open Graph card drawn by the web server at `https://dim.cool/og/t/<id>.png` (1200 × 630): the coin, the side and leverage, the result, and the trader's words. Agents can build the same link from a position id and post it anywhere.
+**Save picture** downloads the portrait PNG in the preview. **More** sends the image to the device share menu on supported browsers. Paper snapshots include simulated dollar PnL and a permanent Paper label. Check the preview before sharing externally. An open Paper position can be shared as an image. Posting to DIM is available after closing.
+
+**Post on X** prepares the picture first. Select **Open X** and paste the copied image into the draft. If your browser downloaded the PNG instead, attach it to the draft. Review the image and caption before publishing. For a chart replay, this action uses the final frame. To post a video, save the replay video and attach it yourself.
+
+A Live trade has a public page at `https://dim.cool/app/trades/<id>`. The web app shares `https://dim.cool/app/trades/<id>?ref=<username>` so a visitor who signs up from the link becomes the trader's [referral](/guides/referrals). The link preview uses a wide version of the card. Open trades can change after you save the image, and social networks may cache previews. Private Paper trade URLs stay out of external shares.
 
 <Note>
   **Token chats: coming soon.** A chat under each token's activity is planned.
