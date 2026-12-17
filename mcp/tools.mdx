@@ -154,17 +154,18 @@ Open a simulated Paper market or limit order. Never changes modes or touches rea
 
 ### dim_manage_paper_trade
 
-Close part or all of a Paper position, cancel a pending order, replace both triggers (omitted triggers clear), or write a private note on a filled trade.
+Add virtual margin at market using the existing side, leverage and stops, close part or all of a Paper position, cancel a pending order, replace both triggers (omitted triggers clear), or write a private note on a filled trade.
 
-| Parameter    | Type                                             | Required | Description                                      |
-| ------------ | ------------------------------------------------ | -------- | ------------------------------------------------ |
-| `revision`   | number                                           | yes      | Exact revision from dim_get_paper_account.       |
-| `id`         | string                                           | yes      | Paper trade ID.                                  |
-| `action`     | string: `close`, `cancel`, `triggers`, `journal` | yes      | Operation                                        |
-| `percent`    | number                                           | no       | For close, an integer from 1 to 100.             |
-| `takeProfit` | number                                           | no       | Take profit price.                               |
-| `stopLoss`   | number                                           | no       | Stop loss price.                                 |
-| `note`       | string                                           | no       | For journal, up to 500 characters. Empty clears. |
+| Parameter    | Type                                                    | Required | Description                                                                                   |
+| ------------ | ------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------- |
+| `revision`   | number                                                  | yes      | Exact revision from dim_get_paper_account.                                                    |
+| `id`         | string                                                  | yes      | Paper trade ID.                                                                               |
+| `action`     | string: `add`, `close`, `cancel`, `triggers`, `journal` | yes      | Operation                                                                                     |
+| `marginUsd`  | string                                                  | no       | Required for add. Additional virtual margin in dollars as a decimal string, up to 6 decimals. |
+| `percent`    | number                                                  | no       | For close, an integer from 1 to 100.                                                          |
+| `takeProfit` | number                                                  | no       | Take profit price.                                                                            |
+| `stopLoss`   | number                                                  | no       | Stop loss price.                                                                              |
+| `note`       | string                                                  | no       | For journal, up to 500 characters. Empty clears.                                              |
 
 ### dim_paper_plan
 
