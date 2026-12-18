@@ -21,7 +21,29 @@ On a closed Live or Paper trade, find **What if I exited differently?** below th
 
 Both views estimate gross return on margin from the entry price, direction and leverage, with fixed size. A change from +4% to +22% is an improvement of 18 percentage points. The comparison excludes fees, funding, changes in size and price moves between samples. The recorded result may differ. The replay needs continuous history and supports trades lasting up to 90 days. It places no orders, changes no balances and awards no points.
 
+## Trade Time Machine
+
+On a closed Paper or Live trade, select **Trade Time Machine**. On a market, pan to a historical window first, then select **Trade Time Machine** to practice at 1× in either direction. A market session freezes the completed candles in that window. Gaps or too few candles can prevent a replay.
+
+Move the time slider to your starting point. Use the amount slider to enter or add a percentage of the initial budget. **Close** takes a percentage of the remaining position. **SL** sets a stop at the chosen distance from the current sample. Step forward or reveal the end. Use a decision marker to go back, then undo or make a new decision to replace later actions.
+
+The purple curve tracks your simulated return. The dashed curve uses recorded fills when a complete history is available, with gross profit divided by cumulative entry margin at the trade’s leverage. **Hold** compares a full-size position held from the start when fills are unavailable. A stop uses the first sampled price through its level. The curves exclude fees, funding, liquidation and intrabar moves. The original trade’s recorded result and available costs appear separately at the end. Replays run locally and never place orders, affect balances, earn points or create public trades.
+
+## Trading coach
+
+Open **Recent exits** in your own Paper positions history or Live perps history after three exits. Expand a group to review individual trades and try a specific exercise. The coach groups up to 30 recent exits by market, direction, time held, leverage and known stop status at exit. Only groups with at least three examples appear. A stop recorded at exit says nothing about when it was set.
+
+**Save** keeps one comparison on this device per account and mode. Reopen it to practice again. After three more matching trades opened after saving have closed, compare the profitable counts. These small samples describe your own history and cannot predict future returns.
+
+## Trade on chart
+
+Select **Trade on chart** in a market or on a trade page in your current mode. On a trade page this first switches to current market prices and your own ticket. Choose **Entry** to pick a limit price where supported. Tap **TP** or **SL** to set a price on the chart. Drag a draft line to adjust it. Choose size, direction and leverage in the ticket. Check the estimated PnL and liquidation price where available. Review the ticket and confirm the account mode before submitting.
+
+With **Advanced trading settings** enabled, select **Scale** to drag the outer prices of the ladder or **TWAP** to see a timeline of scheduled slices. The timeline shows planned times only. Native TWAP execution follows the venue’s schedule. For a position you hold, select **Trailing stop** to adjust the stop and optional start level. The plan editor appears below the candles. Review and confirm there. Availability depends on your account, region and market.
+
 ## Paper results
+
+Feed and Explore use the same trade rows for Live and Paper. A purple document icon marks simulated trades. A lock marks a private close that only you can see. Select the trade for its details or a public trader’s avatar to open their profile. Following excludes your private history. In Explore, select **Paper** to search public practice trades by market or trader.
 
 [Paper trading](/guides/trading-mode) gives each new filled trade a public page at `/app/paper/t/{publicId}` without a post. **Profile → Paper → Private Paper trades** hides the pages. Your full account history is only available to you. On your profile, choose **Paper** to see open positions, the realized PnL chart and up to three profitable exits ranked by simulated dollar PnL in the selected period. Select a row to open its private chart, net result, timeline and position details. From an open position in Paper mode, you can edit take profit or stop loss and review a partial or full close. The trader card shows your last 30 days of Paper performance. Browse your other practice trades on that market or open a public trade in the separate Live section. These links leave your account mode unchanged. If you shared a result on DIM, the discussion appears below its timeline. Changing the chart leaves your trading mode unchanged. You can [publish a separate 30-day summary](/guides/trading-profiles) independently of trade visibility. Sharing a labeled result creates no Live trade, points or referral rewards.
 
