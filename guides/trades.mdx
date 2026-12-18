@@ -3,6 +3,14 @@ title: 'Trades and PnL'
 description: "What counts as a trade on DIM (spot swap fills and perp rounds), a person's trades, positions and PnL over a period, the feeds, trending tokens and the leaderboards, with the SDK, MCP and REST surfaces."
 ---
 
+## The trade page
+
+Open a Live or Paper trade to see the result, entry and current or exit price, candlestick chart, and timeline. On desktop, manage your own open position in the right column. On a phone, find the controls below the result. Select the market name to return to its order ticket. Opening a page leaves your account mode unchanged.
+
+Use **Replay** to play the trade and save a picture or, in supported browsers, a video. Paper replays show the simulation label and percentage return. An open replay shows gross return before fees and funding. The owner’s open Paper result also accounts for estimated costs, so the two can differ. The final result on a closed replay includes costs. Public Paper replays link to the public page. A private Paper replay links to the market. Review the image before sending it.
+
+Save a trade to revisit it on this device. Saved Paper links open the same view you saved. Public links stop working while the owner hides their trades.
+
 ## Paper results
 
 [Paper trading](/guides/trading-mode) gives each new filled trade a public page at `/app/paper/t/{publicId}` without a post. **Profile → Paper → Private Paper trades** hides the pages. Your full account history is only available to you. On your profile, choose **Paper** to see open positions, the realized PnL chart and up to three profitable exits ranked by simulated dollar PnL in the selected period. Select a row to open its private chart, net result, timeline and position details. From an open position in Paper mode, you can edit take profit or stop loss and review a partial or full close. The trader card shows your last 30 days of Paper performance. Browse your other practice trades on that market or open a public trade in the separate Live section. These links leave your account mode unchanged. If you shared a result on DIM, the discussion appears below its timeline. Changing the chart leaves your trading mode unchanged. You can [publish a separate 30-day summary](/guides/trading-profiles) independently of trade visibility. Sharing a labeled result creates no Live trade, points or referral rewards.
